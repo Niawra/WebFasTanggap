@@ -273,6 +273,19 @@ object Repo {
         supabase.from("report_messages").insert(PesanBaru(idLaporan, idPengirim, isi.trim()))
     }
 
+    /**
+     * Nama orang-orang di obrolan satu laporan. Pakai fungsi nama_chat (migrasi-nama-chat.sql)
+     * supaya siswa juga bisa melihat nama petugas; kalau fungsinya belum ada, baca profiles biasa.
+     */
+    suspend fun namaChat(idLaporan: String, ids: Collection<String>): Map<String, Profil> {
+        val lewatFungsi = runCatching {
+            supabase.postgrest.rpc("nama_chat", buildJsonObject { put("p_id", idLaporan) })
+                .decodeList<Profil>().associateBy { it.id }
+        }.getOrNull().orEmpty()
+        val kurang = ids.filter { it !in lewatFungsi }
+        return lewatFungsi + runCatching { namaPengguna(kurang) }.getOrDefault(emptyMap())
+    }
+
     suspend fun namaPengguna(ids: Collection<String>): Map<String, Profil> =
         if (ids.isEmpty()) emptyMap()
         else supabase.from("profiles").select { filter { isIn("id", ids.toList()) } }

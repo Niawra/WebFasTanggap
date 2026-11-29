@@ -453,20 +453,33 @@ const Store = {
       .order("created_at");
     if (error) return [];
     const ids = [...new Set(data.map((m) => m.sender_id))];
-    const prof = ids.length ? await sb.from("profiles").select("id, full_name, role").in("id", ids) : { data: [] };
-    const p = {};
-    (prof.data || []).forEach((x) => (p[x.id] = x));
+    const p = await Store.profilChat(laporanId, ids);
     return data.map((m) => Store.bentukPesan(m, p[m.sender_id]));
   },
+  /**
+   * Nama orang di obrolan satu laporan. Pakai fungsi nama_chat (supabase/migrasi-nama-chat.sql)
+   * supaya siswa juga bisa melihat nama petugas; kalau belum ada, baca profiles biasa.
+   */
+  async profilChat(laporanId, ids) {
+    const p = {};
+    const rpc = await sb.rpc("nama_chat", { p_id: laporanId });
+    if (!rpc.error) (rpc.data || []).forEach((x) => (p[x.id] = x));
+    const kurang = ids.filter((id) => !p[id]);
+    if (kurang.length) {
+      let prof = await sb.from("profiles").select("id, full_name, nickname, role").in("id", kurang);
+      if (prof.error) prof = await sb.from("profiles").select("id, full_name, role").in("id", kurang);
+      (prof.data || []).forEach((x) => (p[x.id] = x));
+    }
+    return p;
+  },
   bentukPesan(m, profil) {
-    return {
-      id: m.id,
-      milikku: sesi && m.sender_id === sesi.id,
-      nama: (profil && profil.full_name) || (sesi && m.sender_id === sesi.id ? sesi.nama : "Petugas"),
-      petugas: profil ? profil.role === "petugas" : false,
-      isi: m.body,
-      waktu: m.created_at,
-    };
+    const milikku = !!(sesi && m.sender_id === sesi.id);
+    // Tanpa profil (tidak terbaca karena RLS): bagi siswa, lawan bicaranya pasti petugas.
+    const petugas = profil ? profil.role === "petugas" : !!(sesi && sesi.peran !== "petugas" && !milikku);
+    const nama =
+      (profil && ((profil.nickname || "").trim() || (profil.full_name || "").trim())) ||
+      (milikku ? sesi.nama : petugas ? "Petugas" : "Pelapor");
+    return { id: m.id, milikku, nama, petugas, isi: m.body, waktu: m.created_at };
   },
   async kirimChat(laporanId, isi) {
     const { error } = await sb.from("report_messages").insert({ report_id: laporanId, sender_id: sesi.id, body: isi.trim() });
@@ -476,8 +489,8 @@ const Store = {
     const kanal = sb
       .channel("chat-" + laporanId)
       .on("postgres_changes", { event: "INSERT", schema: "public", table: "report_messages", filter: `report_id=eq.${laporanId}` }, async (e) => {
-        const { data } = await sb.from("profiles").select("id, full_name, role").eq("id", e.new.sender_id).maybeSingle();
-        saatMasuk(Store.bentukPesan(e.new, data));
+        const p = await Store.profilChat(laporanId, [e.new.sender_id]);
+        saatMasuk(Store.bentukPesan(e.new, p[e.new.sender_id]));
       })
       .subscribe();
     return () => sb.removeChannel(kanal);

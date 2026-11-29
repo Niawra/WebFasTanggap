@@ -79,7 +79,7 @@ fun KartuChat(vm: AppViewModel, l: Laporan, modifier: Modifier = Modifier) {
 
     suspend fun lengkapiNama(ids: Collection<String>) {
         val kurang = ids.filter { it !in profil }
-        if (kurang.isNotEmpty()) runCatching { profil.putAll(Repo.namaPengguna(kurang)) }
+        if (kurang.isNotEmpty()) runCatching { profil.putAll(Repo.namaChat(l.id, kurang)) }
     }
 
     val pratinjau = androidx.compose.ui.platform.LocalInspectionMode.current
@@ -132,7 +132,7 @@ fun KartuChat(vm: AppViewModel, l: Laporan, modifier: Modifier = Modifier) {
                         fontSize = 14.sp,
                         modifier = Modifier.align(Alignment.CenterHorizontally),
                     )
-                    else -> pesan.forEach { p -> Gelembung(p, p.senderId == sesi.id, profil[p.senderId]) }
+                    else -> pesan.forEach { p -> Gelembung(p, p.senderId == sesi.id, profil[p.senderId], pelapor = p.senderId == l.reporterId) }
                 }
             }
             if (!tutup) {
@@ -176,7 +176,7 @@ fun KartuChat(vm: AppViewModel, l: Laporan, modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun Gelembung(p: Pesan, milikku: Boolean, profil: Profil?) {
+private fun Gelembung(p: Pesan, milikku: Boolean, profil: Profil?, pelapor: Boolean = false) {
     Box(Modifier.fillMaxWidth(), contentAlignment = if (milikku) Alignment.CenterEnd else Alignment.CenterStart) {
         Column(
             Modifier
@@ -189,7 +189,11 @@ private fun Gelembung(p: Pesan, milikku: Boolean, profil: Profil?) {
                 .padding(horizontal = 13.dp, vertical = 8.dp),
         ) {
             val warna = if (milikku) Color.White else Warna.Tinta
-            val nama = if (milikku) "Kamu" else (profil?.nama ?: "Pengguna") + if (profil?.role == "petugas") " · petugas" else ""
+            // Utamakan nama panggilan; kalau profil tidak terbaca, tebak dari perannya di laporan.
+            val petugas = profil?.role?.let { it == "petugas" } ?: !pelapor
+            val dasar = profil?.nickname?.trim()?.ifBlank { null } ?: profil?.nama?.trim()?.ifBlank { null }
+                ?: if (petugas) "Petugas" else "Pelapor"
+            val nama = if (milikku) "Kamu" else dasar + if (petugas && dasar != "Petugas") " · petugas" else ""
             Text(nama, color = warna.copy(alpha = 0.8f), fontSize = 11.sp)
             Text(p.body, color = warna, fontSize = 15.sp)
             Text(sejak(p.createdAt), color = warna.copy(alpha = 0.6f), fontSize = 10.sp, modifier = Modifier.align(Alignment.End))

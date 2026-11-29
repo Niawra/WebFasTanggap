@@ -1706,7 +1706,7 @@ async function pasangChat(laporan) {
     if (kosong) kosong.remove();
     const el = document.createElement("div");
     el.className = "chat__pesan" + (m.milikku ? " chat__pesan--aku" : "");
-    el.innerHTML = `<div class="chat__nama">${esc(m.milikku ? "Kamu" : m.nama)}${m.petugas && !m.milikku ? " · petugas" : ""}</div>
+    el.innerHTML = `<div class="chat__nama">${esc(m.milikku ? "Kamu" : m.nama)}${m.petugas && !m.milikku && m.nama !== "Petugas" ? " · petugas" : ""}</div>
       <div class="chat__isi">${esc(m.isi)}</div><div class="chat__waktu">${esc(tanggal(m.waktu, true))}</div>`;
     daftar.appendChild(el);
     daftar.scrollTop = daftar.scrollHeight;

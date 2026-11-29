@@ -418,11 +418,15 @@ fun AkunLayar(vm: AppViewModel) {
                 }
             }
         }
-        if (sesi.peran != Peran.PETUGAS) item {
+        item {
             Kartu(Modifier.padding(horizontal = 18.dp, vertical = 8.dp).fillMaxWidth()) {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text("Nama panggilan", style = MaterialTheme.typography.titleMedium)
-                    Text("Dipakai untuk menyapamu di Beranda.", color = Warna.TintaLembut, fontSize = 13.sp)
+                    Text(
+                        if (sesi.peran == Peran.PETUGAS) "Nama yang dilihat pelapor di obrolan."
+                        else "Dipakai untuk menyapamu dan sebagai namamu di obrolan.",
+                        color = Warna.TintaLembut, fontSize = 13.sp,
+                    )
                     Isian(panggilan, { panggilan = it.take(30) }, "Nama panggilan", Icons.Rounded.Person)
                     TombolUtama(
                         "Simpan nama panggilan",
