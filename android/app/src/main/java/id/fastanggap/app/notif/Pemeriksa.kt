@@ -32,8 +32,32 @@ object Pemeriksa {
 
     fun lupakan(ctx: Context) = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit(commit = true) { clear() }
 
-    suspend fun periksa(ctx: Context) = kunci.withLock {
-        val sesi = Repo.muatSesi() ?: return@withLock
+    /** Ringkasan pengecekan terakhir, ditampilkan di halaman Akun untuk diagnosa. */
+    fun diagnosa(ctx: Context): String {
+        val p = ctx.getSharedPreferences(PREFS_DIAG, Context.MODE_PRIVATE)
+        val waktu = p.getLong("waktu", 0L).takeIf { it > 0 } ?: return "Belum pernah mengecek."
+        val jam = java.text.SimpleDateFormat("dd/MM HH:mm:ss", java.util.Locale("id")).format(java.util.Date(waktu))
+        val asal = p.getString("asal", "")
+        val galat = p.getString("galat", null)
+        return "Cek terakhir $jam ($asal): " + (galat?.let { "GAGAL – $it" } ?: "berhasil")
+    }
+
+    private const val PREFS_DIAG = "notif_diag"
+
+    suspend fun periksa(ctx: Context) {
+        val hasil = runCatching { periksaInti(ctx) }
+        val asal = if (latarDepan()) "aplikasi dibuka" else "latar belakang"
+        ctx.getSharedPreferences(PREFS_DIAG, Context.MODE_PRIVATE).edit {
+            putLong("waktu", System.currentTimeMillis())
+            putString("asal", asal)
+            putString("galat", hasil.exceptionOrNull()?.let { (it.message ?: it::class.simpleName).orEmpty().take(120) })
+        }
+        hasil.getOrThrow()
+    }
+
+    private suspend fun periksaInti(ctx: Context) = kunci.withLock {
+        Repo.pastikanToken()
+        val sesi = Repo.muatSesi() ?: error("belum masuk / sesi hilang")
         val prefs = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         if (prefs.getString("user", null) != sesi.id) prefs.edit(commit = true) { clear(); putString("user", sesi.id) }
 

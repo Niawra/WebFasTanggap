@@ -33,7 +33,11 @@ import kotlin.time.Duration.Companion.hours
 /** Semua akses ke Supabase. Tabelnya sama dengan yang dipakai website. */
 object Repo {
     val supabase = createSupabaseClient(BuildConfig.SUPABASE_URL, BuildConfig.SUPABASE_KEY) {
-        install(Auth)
+        install(Auth) {
+            // Bawaan library: perpanjangan token berhenti saat aplikasi ke latar belakang, sehingga
+            // setelah token habis (±1 jam) pemantau notifikasi gagal sampai aplikasi dibuka lagi.
+            enableLifecycleCallbacks = false
+        }
         install(Postgrest)
         install(Storage)
         install(Realtime)
@@ -213,6 +217,15 @@ object Repo {
     }
 
     /* ---------- untuk notifikasi sistem ---------- */
+
+    /** Perpanjang token login kalau hampir/sudah habis (dipakai pemantau di latar belakang). */
+    suspend fun pastikanToken() {
+        supabase.auth.awaitInitialization()
+        val s = supabase.auth.currentSessionOrNull() ?: return
+        if (s.expiresAt < kotlinx.datetime.Clock.System.now() + kotlin.time.Duration.parse("2m")) {
+            supabase.auth.refreshCurrentSession()
+        }
+    }
 
     /** Setiap pesan chat baru (RLS membatasi yang terlihat). */
     fun perubahanPesan(): Flow<PostgresAction> {

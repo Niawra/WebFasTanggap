@@ -470,6 +470,22 @@ fun AkunLayar(vm: AppViewModel) {
             }
         }
         item {
+            // Diagnosa notifikasi: kapan terakhir pemantau mengecek dan apakah berhasil.
+            val konteks = androidx.compose.ui.platform.LocalContext.current
+            var diag by remember { mutableStateOf(id.fastanggap.app.notif.Pemeriksa.diagnosa(konteks)) }
+            androidx.compose.runtime.LaunchedEffect(Unit) {
+                while (true) {
+                    diag = id.fastanggap.app.notif.Pemeriksa.diagnosa(konteks)
+                    kotlinx.coroutines.delay(3_000)
+                }
+            }
+            Text(
+                "Notifikasi · $diag",
+                color = Warna.TintaLembut, fontSize = 12.sp,
+                modifier = Modifier.padding(horizontal = 22.dp, vertical = 4.dp),
+            )
+        }
+        item {
             TombolSekunder(
                 "Keluar",
                 ikon = Icons.Rounded.Logout,
