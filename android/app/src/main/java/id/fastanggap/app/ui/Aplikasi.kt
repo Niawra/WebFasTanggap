@@ -115,7 +115,9 @@ private fun Rangka(vm: AppViewModel) {
 
     // Android 13+: minta izin notifikasi sistem setelah masuk (sistem membatasi maksimal 2 kali tolak).
     val konteks = LocalContext.current
-    val mintaIzin = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
+    val mintaIzin = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { boleh ->
+        if (!boleh) vm.kabari("Notifikasi dimatikan. Izinkan di Pengaturan HP.")
+    }
     LaunchedEffect(Unit) {
         if (!Notifikasi.bolehTampil(konteks) && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             mintaIzin.launch(Manifest.permission.POST_NOTIFICATIONS)

@@ -8,6 +8,8 @@ import androidx.work.WorkerParameters
 class CekWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, params) {
     override suspend fun doWork(): Result {
         runCatching { Pemeriksa.periksa(applicationContext) }
+        // Cek cepat menjadwalkan dirinya lagi (±1 menit); yang berkala 15 menit jadi cadangan.
+        if (tags.contains(Notifikasi.TAG_CEPAT)) Notifikasi.jadwalkanCepat(applicationContext)
         return Result.success()
     }
 }

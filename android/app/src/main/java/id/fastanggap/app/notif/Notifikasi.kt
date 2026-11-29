@@ -14,7 +14,9 @@ import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import androidx.work.Constraints
 import androidx.work.ExistingPeriodicWorkPolicy
+import androidx.work.ExistingWorkPolicy
 import androidx.work.NetworkType
+import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import id.fastanggap.app.MainActivity
@@ -80,14 +82,34 @@ object Notifikasi {
     /** Cek berkala tiap ±15 menit (batas minimum WorkManager), tetap jalan walau aplikasi ditutup. */
     fun jadwalkan(ctx: Context) {
         val kerja = PeriodicWorkRequestBuilder<CekWorker>(15, TimeUnit.MINUTES)
-            .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
+            .setConstraints(jaringan)
             .build()
         WorkManager.getInstance(ctx).enqueueUniquePeriodicWork(KERJA, ExistingPeriodicWorkPolicy.KEEP, kerja)
+        jadwalkanCepat(ctx, lanjutan = false)
+    }
+
+    const val TAG_CEPAT = "cek-cepat"
+    private val jaringan = Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()
+
+    /**
+     * Cek sekali lagi ±1 menit dari sekarang. Saat HP aktif ini membuat notifikasi datang
+     * dalam 1–2 menit walau aplikasi ditutup; saat HP tidur (Doze) Android akan menundanya.
+     */
+    fun jadwalkanCepat(ctx: Context, lanjutan: Boolean = true) {
+        val kerja = OneTimeWorkRequestBuilder<CekWorker>()
+            .setInitialDelay(1, TimeUnit.MINUTES)
+            .setConstraints(jaringan)
+            .addTag(TAG_CEPAT)
+            .build()
+        // Dari aplikasi: KEEP (jangan dobel). Dari worker yang sedang jalan: sambung setelahnya.
+        val aturan = if (lanjutan) ExistingWorkPolicy.APPEND_OR_REPLACE else ExistingWorkPolicy.KEEP
+        WorkManager.getInstance(ctx).enqueueUniqueWork(TAG_CEPAT, aturan, kerja)
     }
 
     /** Dipanggil saat keluar akun. */
     fun berhenti(ctx: Context) {
         WorkManager.getInstance(ctx).cancelUniqueWork(KERJA)
+        WorkManager.getInstance(ctx).cancelUniqueWork(TAG_CEPAT)
         NotificationManagerCompat.from(ctx).cancelAll()
         Pemeriksa.lupakan(ctx)
     }

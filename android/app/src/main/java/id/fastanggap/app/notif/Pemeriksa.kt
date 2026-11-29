@@ -85,7 +85,11 @@ object Pemeriksa {
         }
 
         if (kabar.isEmpty()) return@withLock
-        if (latarDepan()) kabar.forEach { _diDalam.tryEmit(it) }
-        else kabar.forEach { Notifikasi.tampil(ctx, it) }
+        // Selalu kirim ke status bar; kalau aplikasi sedang dibuka, tampil juga di dalam aplikasi.
+        val depan = latarDepan()
+        kabar.forEach {
+            Notifikasi.tampil(ctx, it)
+            if (depan) _diDalam.tryEmit(it)
+        }
     }
 }
