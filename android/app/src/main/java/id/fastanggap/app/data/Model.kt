@@ -78,6 +78,9 @@ data class Catatan(
     val note: String,
 )
 
+@Serializable
+data class IsiCatatan(val note: String = "")
+
 enum class Peran { SISWA, PETUGAS }
 
 data class Sesi(

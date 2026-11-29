@@ -1,6 +1,12 @@
 package id.fastanggap.app.ui
 
+import android.Manifest
+import android.os.Build
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.ui.platform.LocalContext
+import id.fastanggap.app.notif.Notifikasi
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
@@ -106,6 +112,25 @@ private fun Rangka(vm: AppViewModel) {
     var lapor by remember { mutableStateOf(false) }
     var detail by remember { mutableStateOf<Laporan?>(null) }
     var ai by remember { mutableStateOf(false) }
+
+    // Android 13+: minta izin notifikasi sistem setelah masuk (sistem membatasi maksimal 2 kali tolak).
+    val konteks = LocalContext.current
+    val mintaIzin = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
+    LaunchedEffect(Unit) {
+        if (!Notifikasi.bolehTampil(konteks) && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            mintaIzin.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+    }
+
+    // Notifikasi diketuk: buka detail laporannya begitu datanya sudah termuat.
+    LaunchedEffect(vm.bukaId, vm.laporan, vm.tersembunyi) {
+        val id = vm.bukaId ?: return@LaunchedEffect
+        val l = (vm.laporan + vm.tersembunyi).firstOrNull { it.id == id } ?: return@LaunchedEffect
+        ai = false
+        lapor = false
+        detail = l
+        vm.selesaiBuka()
+    }
 
     BackHandler(enabled = ai || lapor || detail != null || tab != 0) {
         when {

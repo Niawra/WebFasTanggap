@@ -10,6 +10,14 @@ use Illuminate\Auth\GenericUser;
  */
 class User extends GenericUser
 {
+    /** Fitur "ingat saya" tidak dipakai; login selalu lewat Supabase. */
+    public function getRememberToken(): ?string
+    {
+        return null;
+    }
+
+    public function setRememberToken($value): void {}
+
     public function isPetugas(): bool
     {
         return ($this->attributes['role'] ?? null) === 'petugas';

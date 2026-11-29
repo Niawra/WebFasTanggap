@@ -14,6 +14,8 @@ import id.fastanggap.app.data.Repo
 import id.fastanggap.app.data.Sesi
 import id.fastanggap.app.data.Status
 import id.fastanggap.app.data.TanggapAi
+import id.fastanggap.app.notif.Notifikasi
+import id.fastanggap.app.notif.Pemeriksa
 import io.github.jan.supabase.realtime.PostgresAction
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -50,12 +52,33 @@ class AppViewModel private constructor(contoh: Boolean) : ViewModel() {
 
     private var pantau: Job? = null
 
+    /** Id laporan yang diminta dibuka dari notifikasi sistem. */
+    var bukaId by mutableStateOf<String?>(null)
+        private set
+
     init {
-        if (!contoh) viewModelScope.launch {
-            sesi = runCatching { Repo.muatSesi() }.getOrNull()
-            if (sesi != null) mulaiSesi()
-            memuat = false
+        if (!contoh) {
+            viewModelScope.launch {
+                sesi = runCatching { Repo.muatSesi() }.getOrNull()
+                if (sesi != null) mulaiSesi()
+                memuat = false
+            }
+            // Kabar yang datang saat aplikasi sedang dibuka cukup tampil di dalam aplikasi.
+            viewModelScope.launch { Pemeriksa.diDalam.collect { kabari(it.ringkas) } }
         }
+    }
+
+    fun bukaDariNotif(id: String) {
+        bukaId = id
+        if (sesi != null) segarkanAsync()
+    }
+
+    fun selesaiBuka() {
+        bukaId = null
+    }
+
+    private fun periksaNotif() {
+        viewModelScope.launch { runCatching { Pemeriksa.periksa(FasTanggapApp.konteks) } }
     }
 
     companion object {
@@ -114,6 +137,7 @@ class AppViewModel private constructor(contoh: Boolean) : ViewModel() {
     fun keluar() {
         viewModelScope.launch {
             pantau?.cancel()
+            Notifikasi.berhenti(FasTanggapApp.konteks)
             runCatching { Repo.keluar() }
             sesi = null
             laporan = emptyList()
@@ -127,6 +151,8 @@ class AppViewModel private constructor(contoh: Boolean) : ViewModel() {
             lokasi = Repo.lokasi()
         }
         pantauPerubahan()
+        Notifikasi.jadwalkan(FasTanggapApp.konteks)
+        periksaNotif()
     }
 
     fun segarkanAsync() {
@@ -158,9 +184,10 @@ class AppViewModel private constructor(contoh: Boolean) : ViewModel() {
                 .collect { aksi ->
                     val lama = laporan.associateBy { it.id }
                     segarkan()
+                    // Laporan baru / status berubah: notifikasi sistem kalau aplikasi di background.
+                    periksaNotif()
                     if (s.peran != Peran.PETUGAS) return@collect
                     when (aksi) {
-                        is PostgresAction.Insert -> kabari("Tugas baru masuk")
                         is PostgresAction.Update -> {
                             val baru = laporan.firstOrNull { it.id == (aksi.record["id"] as? JsonPrimitive)?.content }
                             val sebelum = baru?.let { lama[it.id] }

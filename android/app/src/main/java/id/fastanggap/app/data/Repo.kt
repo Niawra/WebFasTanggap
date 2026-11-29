@@ -212,6 +212,34 @@ object Repo {
             .onCompletion { supabase.realtime.removeChannel(kanal) }
     }
 
+    /* ---------- untuk notifikasi sistem ---------- */
+
+    /** Catatan petugas terbaru untuk laporan ini (diisi saat status diubah). */
+    suspend fun catatanTerakhir(idLaporan: String): String? =
+        supabase.from("report_notes").select(Columns.list("note")) {
+            filter { eq("report_id", idLaporan) }
+            order("created_at", Order.DESCENDING)
+            limit(1)
+        }.decodeList<IsiCatatan>().firstOrNull()?.note
+
+    /** Pesan chat paling akhir yang terlihat (untuk titik awal pengecekan). */
+    suspend fun pesanTerakhir(): Pesan? =
+        supabase.from("report_messages").select {
+            order("created_at", Order.DESCENDING)
+            limit(1)
+        }.decodeList<Pesan>().firstOrNull()
+
+    /** Pesan dari orang lain setelah waktu tertentu. RLS membatasi siswa ke laporannya sendiri. */
+    suspend fun pesanSejak(sejak: String, kecuali: String): List<Pesan> =
+        supabase.from("report_messages").select {
+            filter {
+                gt("created_at", sejak)
+                neq("sender_id", kecuali)
+            }
+            order("created_at", Order.ASCENDING)
+            limit(30)
+        }.decodeList<Pesan>()
+
     /* ---------- chat per laporan ---------- */
 
     suspend fun muatChat(idLaporan: String): List<Pesan> =

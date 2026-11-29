@@ -61,6 +61,8 @@ export function getAiProviderChain() {
   const urutan = daftar.length ? daftar : [DEFAULT_AI_PROVIDER];
   // AI utama FasTanggap: kalau key gateway (OPENAI_API_KEY) terpasang, selalu dicoba paling dulu.
   if (process.env.OPENAI_API_KEY && !urutan.includes("openai")) urutan.unshift("openai");
+  // Groq selalu jadi cadangan terakhir bila key-nya ada (gateway lewat tunnel bisa mati).
+  if (process.env.GROQ_API_KEY && !urutan.includes("groq")) urutan.push("groq");
   return urutan;
 }
 
