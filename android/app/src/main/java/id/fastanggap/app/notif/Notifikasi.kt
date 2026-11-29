@@ -43,8 +43,14 @@ object Notifikasi {
         val kanal = NotificationChannel(KANAL, "Laporan & pesan", NotificationManager.IMPORTANCE_HIGH).apply {
             description = "Status laporan, pesan dari petugas, dan laporan baru"
         }
-        ctx.getSystemService(NotificationManager::class.java).createNotificationChannel(kanal)
+        val pantau = NotificationChannel(KANAL_PANTAU, "Pemantau latar belakang", NotificationManager.IMPORTANCE_MIN).apply {
+            description = "Ikon tetap selama FasTanggap memantau laporan di latar belakang"
+            setShowBadge(false)
+        }
+        ctx.getSystemService(NotificationManager::class.java).createNotificationChannels(listOf(kanal, pantau))
     }
+
+    const val KANAL_PANTAU = "pantau"
 
     fun bolehTampil(ctx: Context): Boolean =
         Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
@@ -86,6 +92,7 @@ object Notifikasi {
             .build()
         WorkManager.getInstance(ctx).enqueueUniquePeriodicWork(KERJA, ExistingPeriodicWorkPolicy.KEEP, kerja)
         jadwalkanCepat(ctx, lanjutan = false)
+        LayananPantau.mulai(ctx)
     }
 
     const val TAG_CEPAT = "cek-cepat"
@@ -108,6 +115,7 @@ object Notifikasi {
 
     /** Dipanggil saat keluar akun. */
     fun berhenti(ctx: Context) {
+        LayananPantau.hentikan(ctx)
         WorkManager.getInstance(ctx).cancelUniqueWork(KERJA)
         WorkManager.getInstance(ctx).cancelUniqueWork(TAG_CEPAT)
         NotificationManagerCompat.from(ctx).cancelAll()

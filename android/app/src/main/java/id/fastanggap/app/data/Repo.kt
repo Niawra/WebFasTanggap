@@ -214,6 +214,14 @@ object Repo {
 
     /* ---------- untuk notifikasi sistem ---------- */
 
+    /** Setiap pesan chat baru (RLS membatasi yang terlihat). */
+    fun perubahanPesan(): Flow<PostgresAction> {
+        val kanal = supabase.channel("pesan-${UUID.randomUUID()}")
+        return kanal.postgresChangeFlow<PostgresAction.Insert>(schema = "public") { table = "report_messages" }
+            .onStart { kanal.subscribe() }
+            .onCompletion { supabase.realtime.removeChannel(kanal) }
+    }
+
     /** Catatan petugas terbaru untuk laporan ini (diisi saat status diubah). */
     suspend fun catatanTerakhir(idLaporan: String): String? =
         supabase.from("report_notes").select(Columns.list("note")) {
