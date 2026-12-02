@@ -1,10 +1,14 @@
 package id.fastanggap.app
 
+import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.tooling.preview.Preview
+import id.fastanggap.app.notif.Notifikasi
 import id.fastanggap.app.ui.Aplikasi
 import id.fastanggap.app.ui.TemaFasTanggap
 
@@ -14,8 +18,27 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        if (savedInstanceState == null) bacaNotif(intent)
         setContent {
             TemaFasTanggap { Aplikasi(vm) }
         }
     }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        bacaNotif(intent)
+    }
+
+    /** Notifikasi diketuk: buka laporan terkait. */
+    private fun bacaNotif(i: Intent?) {
+        val id = i?.getStringExtra(Notifikasi.EKSTRA_LAPORAN) ?: return
+        i.removeExtra(Notifikasi.EKSTRA_LAPORAN)
+        vm.bukaDariNotif(id)
+    }
+}
+
+@Preview(showBackground = true, showSystemUi = true)
+@Composable
+private fun AplikasiPreview() {
+    TemaFasTanggap { Aplikasi(AppViewModel.contoh()) }
 }

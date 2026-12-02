@@ -5,6 +5,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import id.fastanggap.app.data.ContohData
 import id.fastanggap.app.data.Laporan
 import id.fastanggap.app.data.Peran
 import id.fastanggap.app.data.Profil
@@ -13,6 +14,8 @@ import id.fastanggap.app.data.Repo
 import id.fastanggap.app.data.Sesi
 import id.fastanggap.app.data.Status
 import id.fastanggap.app.data.TanggapAi
+import id.fastanggap.app.notif.Notifikasi
+import id.fastanggap.app.notif.Pemeriksa
 import io.github.jan.supabase.realtime.PostgresAction
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -21,7 +24,9 @@ import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonPrimitive
 
-class AppViewModel : ViewModel() {
+class AppViewModel private constructor(contoh: Boolean) : ViewModel() {
+    constructor() : this(false)
+
     var memuat by mutableStateOf(true)
         private set
     var sesi by mutableStateOf<Sesi?>(null)
@@ -47,11 +52,46 @@ class AppViewModel : ViewModel() {
 
     private var pantau: Job? = null
 
+    /** Id laporan yang diminta dibuka dari notifikasi sistem. */
+    var bukaId by mutableStateOf<String?>(null)
+        private set
+
     init {
-        viewModelScope.launch {
-            sesi = runCatching { Repo.muatSesi() }.getOrNull()
-            if (sesi != null) mulaiSesi()
-            memuat = false
+        if (!contoh) {
+            viewModelScope.launch {
+                sesi = runCatching { Repo.muatSesi() }.getOrNull()
+                if (sesi != null) mulaiSesi()
+                memuat = false
+            }
+            // Kabar yang datang saat aplikasi sedang dibuka cukup tampil di dalam aplikasi.
+            viewModelScope.launch { Pemeriksa.diDalam.collect { kabari(it.ringkas) } }
+        }
+    }
+
+    fun bukaDariNotif(id: String) {
+        bukaId = id
+        if (sesi != null) segarkanAsync()
+    }
+
+    fun selesaiBuka() {
+        bukaId = null
+    }
+
+    private fun periksaNotif() {
+        viewModelScope.launch { runCatching { Pemeriksa.periksa(FasTanggapApp.konteks) } }
+    }
+
+    companion object {
+        /** Hanya untuk @Preview: ViewModel berisi data palsu, tanpa menyentuh jaringan. */
+        fun contoh(peran: Peran = Peran.SISWA, masuk: Boolean = true, memuat: Boolean = false): AppViewModel = AppViewModel(true).apply {
+            this.memuat = memuat
+            if (!masuk) return@apply
+            val petugas = peran == Peran.PETUGAS
+            sesi = if (petugas) ContohData.petugas else ContohData.siswa
+            laporan = ContohData.laporan
+            profil = ContohData.profil
+            kategori = ContohData.kategori
+            lokasi = ContohData.lokasi
         }
     }
 
@@ -61,7 +101,12 @@ class AppViewModel : ViewModel() {
 
     suspend fun masuk(email: String, sandi: String): String? {
         return try {
-            sesi = Repo.masuk(email, sandi)
+            val baru = Repo.masuk(email, sandi)
+            if (baru != null && baru.peran != Peran.PETUGAS && !Repo.emailSiswaValid(baru.email)) {
+                runCatching { Repo.keluar() }
+                return Repo.PESAN_EMAIL_SISWA
+            }
+            sesi = baru
             mulaiSesi()
             null
         } catch (e: Exception) {
@@ -69,9 +114,30 @@ class AppViewModel : ViewModel() {
         }
     }
 
+    suspend fun daftar(nama: String, kelas: String, email: String, sandi: String): String? {
+        if (!Repo.emailSiswaValid(email)) return Repo.PESAN_EMAIL_SISWA
+        return try {
+            sesi = Repo.daftar(nama, kelas, email, sandi)
+            if (sesi == null) return "Akun dibuat, tetapi belum bisa masuk. Coba dari halaman Masuk."
+            mulaiSesi()
+            null
+        } catch (e: Exception) {
+            val m = e.message.orEmpty()
+            if (Regex("registered|exists", RegexOption.IGNORE_CASE).containsMatchIn(m)) "Email itu sudah terdaftar. Coba masuk."
+            else if (Regex("database error saving new user|EMAIL_BUKAN_SEKOLAH", RegexOption.IGNORE_CASE).containsMatchIn(m)) Repo.PESAN_EMAIL_SISWA
+            else "Pendaftaran gagal. Periksa data dan koneksi internet."
+        }
+    }
+
+    suspend fun hapus(l: Laporan): Boolean =
+        runCatching { Repo.hapusLaporan(l.id) }
+            .onSuccess { segarkan() }
+            .isSuccess
+
     fun keluar() {
         viewModelScope.launch {
             pantau?.cancel()
+            Notifikasi.berhenti(FasTanggapApp.konteks)
             runCatching { Repo.keluar() }
             sesi = null
             laporan = emptyList()
@@ -85,6 +151,8 @@ class AppViewModel : ViewModel() {
             lokasi = Repo.lokasi()
         }
         pantauPerubahan()
+        Notifikasi.jadwalkan(FasTanggapApp.konteks)
+        periksaNotif()
     }
 
     fun segarkanAsync() {
@@ -116,9 +184,10 @@ class AppViewModel : ViewModel() {
                 .collect { aksi ->
                     val lama = laporan.associateBy { it.id }
                     segarkan()
+                    // Laporan baru / status berubah: notifikasi sistem kalau aplikasi di background.
+                    periksaNotif()
                     if (s.peran != Peran.PETUGAS) return@collect
                     when (aksi) {
-                        is PostgresAction.Insert -> kabari("Tugas baru masuk")
                         is PostgresAction.Update -> {
                             val baru = laporan.firstOrNull { it.id == (aksi.record["id"] as? JsonPrimitive)?.content }
                             val sebelum = baru?.let { lama[it.id] }
@@ -141,7 +210,7 @@ class AppViewModel : ViewModel() {
                 val pesan = e.message.orEmpty()
                 return Result.failure(
                     Exception(
-                        if (pesan.contains("AKUN_DIBLOKIR")) "Akunmu diblokir karena 3 peringatan laporan asal-asalan. Hubungi petugas sarana."
+                        if (pesan.contains("AKUN_DIBLOKIR")) "Laporan gagal dikirim. Minta petugas menjalankan migrasi-tolak-otomatis.sql di Supabase."
                         else "Laporan gagal dikirim. Coba lagi.",
                     ),
                 )
@@ -150,8 +219,7 @@ class AppViewModel : ViewModel() {
         runCatching { Repo.muatSesi() }.getOrNull()?.let { sesi = it }
         segarkan()
         if (cek?.first == "asal") {
-            val n = sesi?.peringatan ?: 0
-            return Result.failure(Exception("Laporan ditolak otomatis karena asal-asalan (${cek.second}). Peringatan $n/3."))
+            return Result.failure(Exception("Laporan ditolak otomatis oleh TanggapAI: ${cek.second}"))
         }
         return Result.success(hasil.code)
     }
@@ -177,6 +245,21 @@ class AppViewModel : ViewModel() {
         return runCatching { Repo.ubahStatus(l, status, catatan, s.id) }
             .onSuccess { segarkan() }
             .isSuccess
+    }
+
+    /** null = berhasil; selain itu pesan galat untuk ditampilkan. */
+    suspend fun simpanPanggilan(panggilan: String): String? {
+        val s = sesi ?: return "Belum masuk."
+        val bersih = panggilan.trim().take(30)
+        if (bersih.isEmpty()) return "Nama panggilan belum diisi."
+        return runCatching { Repo.simpanPanggilan(s.id, bersih) }
+            .fold(
+                onSuccess = { sesi = s.copy(panggilan = bersih); null },
+                onFailure = { e ->
+                    if (e.message.orEmpty().contains("nickname")) "Database belum siap. Minta admin menjalankan migrasi-nama-panggilan.sql di Supabase."
+                    else "Gagal menyimpan. Periksa koneksi internet."
+                },
+            )
     }
 
     suspend fun simpanTelepon(nomor: String): Boolean {

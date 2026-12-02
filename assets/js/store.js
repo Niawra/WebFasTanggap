@@ -43,7 +43,7 @@ const CONTOH_KATEGORI = {
 };
 
 const KONFIG = window.FASTANGGAP_SUPABASE || {};
-const sb = window.supabase.createClient(KONFIG.url, KONFIG.anonKey);
+const sb = window.supabase.createClient(KONFIG.url, KONFIG.anonKey, { auth: { flowType: "pkce" } });
 const BUCKET = "report-photos";
 
 let sesi = null;
@@ -56,6 +56,44 @@ const cache = {
 };
 
 /* ---------- Pemuat ------------------------------------------------------- */
+
+// Siswa wajib memakai email sekolah: NIS@student.smktelkom-pwt.sch.id (NIS berupa angka).
+// Akun petugas dikecualikan karena dibuat oleh admin.
+const POLA_EMAIL_SISWA = /^[0-9]+@student\.smktelkom-pwt\.sch\.id$/i;
+const PESAN_EMAIL_SISWA = "Harus gunakan email sekolah (NIS@student.smktelkom-pwt.sch.id).";
+function emailSiswaValid(email) {
+  return POLA_EMAIL_SISWA.test(String(email || "").trim());
+}
+
+// Dipanggil saat halaman dibuka: kalau baru kembali dari link masuk di email, pastikan emailnya email sekolah.
+async function periksaKembaliDariLink() {
+  const url = new URL(location.href);
+  const galatUrl = url.searchParams.get("error_description") || url.searchParams.get("error");
+  if (!url.searchParams.has("code") && !galatUrl) return;
+
+  // Bersihkan ?code=... / ?error=... dari alamat.
+  ["code", "error", "error_code", "error_description"].forEach((k) => url.searchParams.delete(k));
+  history.replaceState(null, "", url.pathname + url.search + (url.hash || "#/"));
+
+  if (galatUrl) {
+    Store.hasilLink = {
+      ok: false,
+      pesan: /database error/i.test(galatUrl) ? PESAN_EMAIL_SISWA : "Link masuk sudah kedaluwarsa atau sudah dipakai. Minta link baru.",
+    };
+    return;
+  }
+  if (!sesi) {
+    Store.hasilLink = { ok: false, pesan: "Link masuk tidak valid. Buka link dari browser yang sama, atau minta link baru." };
+    return;
+  }
+  if (sesi.peran !== "petugas" && !emailSiswaValid(sesi.email)) {
+    await sb.auth.signOut();
+    sesi = null;
+    Store.hasilLink = { ok: false, pesan: PESAN_EMAIL_SISWA };
+    return;
+  }
+  Store.hasilLink = { ok: true, pengguna: sesi };
+}
 
 async function muatSesi() {
   const { data } = await sb.auth.getSession();
@@ -251,6 +289,7 @@ const Store = {
   // Dipanggil sekali saat halaman dibuka.
   async siapkan() {
     await muatSesi();
+    await periksaKembaliDariLink();
     await Promise.all([muatPublik(), muatLaporan()]);
     await muatReferensi();
     return true;
@@ -350,11 +389,40 @@ const Store = {
     const { error } = await sb.auth.signInWithPassword({ email: String(email).trim(), password: sandi });
     if (error) return { ok: false, pesan: "Email atau kata sandi tidak cocok." };
     await muatSesi();
+    if (sesi && sesi.peran !== "petugas" && !emailSiswaValid(sesi.email)) {
+      await sb.auth.signOut();
+      sesi = null;
+      return { ok: false, pesan: PESAN_EMAIL_SISWA };
+    }
     cache.referensiSiap = false;
     await Promise.all([muatLaporan(), muatReferensi()]);
     return { ok: true, pengguna: sesi };
   },
+  emailSiswaValid,
+  hasilLink: null,
+  // Masuk atau daftar sekaligus lewat link yang dikirim ke email sekolah (tanpa kata sandi).
+  // Akun yang belum ada otomatis dibuat.
+  async kirimLinkMasuk(email, nama) {
+    const bersih = String(email || "").trim().toLowerCase();
+    if (!emailSiswaValid(bersih)) return { ok: false, pesan: PESAN_EMAIL_SISWA };
+    const { error } = await sb.auth.signInWithOtp({
+      email: bersih,
+      options: {
+        shouldCreateUser: true,
+        emailRedirectTo: location.origin + location.pathname,
+        data: { full_name: (nama || "").trim() || bersih.split("@")[0] },
+      },
+    });
+    if (error) {
+      const m = error.message || "";
+      if (/rate limit|too many|seconds/i.test(m)) return { ok: false, pesan: "Terlalu sering meminta link. Tunggu sebentar lalu coba lagi." };
+      if (/database error/i.test(m)) return { ok: false, pesan: PESAN_EMAIL_SISWA };
+      return { ok: false, pesan: "Link masuk gagal dikirim. Coba lagi." };
+    }
+    return { ok: true, email: bersih };
+  },
   async daftar({ nama, kelas, email, sandi }) {
+    if (!emailSiswaValid(email)) return { ok: false, pesan: PESAN_EMAIL_SISWA };
     const { data, error } = await sb.auth.signUp({
       email: String(email).trim(),
       password: sandi,
@@ -362,7 +430,8 @@ const Store = {
     });
     if (error) {
       const sudah = /registered|exists/i.test(error.message);
-      return { ok: false, pesan: sudah ? "Email itu sudah terdaftar. Coba masuk." : `Pendaftaran gagal: ${error.message}` };
+      const bukanSekolah = /database error saving new user|EMAIL_BUKAN_SEKOLAH/i.test(error.message);
+      return { ok: false, pesan: sudah ? "Email itu sudah terdaftar. Coba masuk." : bukanSekolah ? PESAN_EMAIL_SISWA : `Pendaftaran gagal: ${error.message}` };
     }
     if (!data.session) {
       const masuk = await sb.auth.signInWithPassword({ email: String(email).trim(), password: sandi });
@@ -384,20 +453,33 @@ const Store = {
       .order("created_at");
     if (error) return [];
     const ids = [...new Set(data.map((m) => m.sender_id))];
-    const prof = ids.length ? await sb.from("profiles").select("id, full_name, role").in("id", ids) : { data: [] };
-    const p = {};
-    (prof.data || []).forEach((x) => (p[x.id] = x));
+    const p = await Store.profilChat(laporanId, ids);
     return data.map((m) => Store.bentukPesan(m, p[m.sender_id]));
   },
+  /**
+   * Nama orang di obrolan satu laporan. Pakai fungsi nama_chat (supabase/migrasi-nama-chat.sql)
+   * supaya siswa juga bisa melihat nama petugas; kalau belum ada, baca profiles biasa.
+   */
+  async profilChat(laporanId, ids) {
+    const p = {};
+    const rpc = await sb.rpc("nama_chat", { p_id: laporanId });
+    if (!rpc.error) (rpc.data || []).forEach((x) => (p[x.id] = x));
+    const kurang = ids.filter((id) => !p[id]);
+    if (kurang.length) {
+      let prof = await sb.from("profiles").select("id, full_name, nickname, role").in("id", kurang);
+      if (prof.error) prof = await sb.from("profiles").select("id, full_name, role").in("id", kurang);
+      (prof.data || []).forEach((x) => (p[x.id] = x));
+    }
+    return p;
+  },
   bentukPesan(m, profil) {
-    return {
-      id: m.id,
-      milikku: sesi && m.sender_id === sesi.id,
-      nama: (profil && profil.full_name) || (sesi && m.sender_id === sesi.id ? sesi.nama : "Petugas"),
-      petugas: profil ? profil.role === "petugas" : false,
-      isi: m.body,
-      waktu: m.created_at,
-    };
+    const milikku = !!(sesi && m.sender_id === sesi.id);
+    // Tanpa profil (tidak terbaca karena RLS): bagi siswa, lawan bicaranya pasti petugas.
+    const petugas = profil ? profil.role === "petugas" : !!(sesi && sesi.peran !== "petugas" && !milikku);
+    const nama =
+      (profil && ((profil.nickname || "").trim() || (profil.full_name || "").trim())) ||
+      (milikku ? sesi.nama : petugas ? "Petugas" : "Pelapor");
+    return { id: m.id, milikku, nama, petugas, isi: m.body, waktu: m.created_at };
   },
   async kirimChat(laporanId, isi) {
     const { error } = await sb.from("report_messages").insert({ report_id: laporanId, sender_id: sesi.id, body: isi.trim() });
@@ -407,8 +489,8 @@ const Store = {
     const kanal = sb
       .channel("chat-" + laporanId)
       .on("postgres_changes", { event: "INSERT", schema: "public", table: "report_messages", filter: `report_id=eq.${laporanId}` }, async (e) => {
-        const { data } = await sb.from("profiles").select("id, full_name, role").eq("id", e.new.sender_id).maybeSingle();
-        saatMasuk(Store.bentukPesan(e.new, data));
+        const p = await Store.profilChat(laporanId, [e.new.sender_id]);
+        saatMasuk(Store.bentukPesan(e.new, p[e.new.sender_id]));
       })
       .subscribe();
     return () => sb.removeChannel(kanal);
@@ -446,7 +528,8 @@ const Store = {
       .single();
     if (error) {
       if (String(error.message || "").includes("AKUN_DIBLOKIR")) {
-        return { ok: false, pesan: error.message.replace(/^.*AKUN_DIBLOKIR:\s*/, "") };
+        // Blokir sudah dihapus; muncul hanya kalau migrasi-tolak-otomatis.sql belum dijalankan.
+        return { ok: false, pesan: "Laporan gagal dikirim. Minta petugas menjalankan migrasi-tolak-otomatis.sql di Supabase." };
       }
       return { ok: false, pesan: pesanGalat(error, "Laporan gagal dikirim. Coba lagi.") };
     }
@@ -483,7 +566,7 @@ const Store = {
     return { ok: true };
   },
 
-  /* --- verifikasi laporan asal-asalan (petugas) --- */
+  /* --- petugas: tandai asal-asalan = tolak laporan (tanpa peringatan/blokir) --- */
   async tandaiAsal(kode, alasan) {
     const laporan = this.cariKode(kode);
     if (!laporan) return { ok: false, pesan: "Laporan tidak ditemukan." };

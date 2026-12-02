@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -31,6 +32,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Inbox
 import androidx.compose.material.icons.rounded.Place
 import androidx.compose.material.icons.rounded.AddCircle
@@ -45,6 +47,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -67,11 +70,13 @@ import id.fastanggap.app.ui.Kartu
 import id.fastanggap.app.ui.Kosong
 import id.fastanggap.app.ui.PilStatus
 import id.fastanggap.app.ui.TombolUtama
+import id.fastanggap.app.ui.TombolSekunder
 import id.fastanggap.app.ui.Warna
 import id.fastanggap.app.ui.sejak
 import id.fastanggap.app.ui.tanggal
 import id.fastanggap.app.ui.warnaStatus
 import kotlinx.coroutines.launch
+import androidx.compose.material.icons.rounded.Person
 
 /** Ruang kosong di bawah daftar supaya tidak tertutup bilah kaca. */
 val RuangBilah = 120.dp
@@ -83,8 +88,8 @@ fun BerandaSiswa(vm: AppViewModel, buka: (Laporan) -> Unit, lapor: () -> Unit, s
     val lingkup = rememberCoroutineScope()
     PullToRefreshBox(isRefreshing = vm.menyegarkan, onRefresh = { lingkup.launch { vm.segarkan() } }) {
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = RuangBilah)) {
-            item { JudulBesar("Halo, ${sesi.nama.substringBefore(" ")}", sub = sesi.kelas.ifBlank { "Siswa" }) }
-            item { BannerPeringatan(sesi.peringatan) }
+            item { JudulBesar("Halo, ${sesi.panggilan.ifBlank { sesi.nama.substringBefore(" ") }}", sub = sesi.kelas.ifBlank { "Siswa" }) }
+            item { BannerPeringatan(vm.laporan.filter { it.reporterId == sesi.id }) }
             item {
                 // Kartu ajakan melapor: merah penuh, bisa ditekan.
                 Kartu(Modifier.padding(horizontal = 18.dp, vertical = 8.dp).fillMaxWidth(), onClick = lapor, padding = PaddingValues(0.dp)) {
@@ -151,7 +156,7 @@ fun LaporanSaya(vm: AppViewModel, buka: (Laporan) -> Unit) {
     PullToRefreshBox(isRefreshing = vm.menyegarkan, onRefresh = { lingkup.launch { vm.segarkan() } }) {
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = RuangBilah)) {
             item { JudulBesar("Laporan saya") }
-            item { BannerPeringatan(sesi.peringatan) }
+            item { BannerPeringatan(vm.laporan.filter { it.reporterId == sesi.id }) }
             item { Saringan(saring) { saring = it } }
             if (milik.isEmpty()) {
                 item { Kosong("Tidak ada laporan", "Belum ada laporan dengan status ini.", Icons.Rounded.Inbox) }
@@ -220,7 +225,9 @@ fun DetailLaporan(vm: AppViewModel, l: Laporan, tutup: () -> Unit, aksi: @Compos
     val konteks = LocalContext.current
     val lingkup = rememberCoroutineScope()
     var foto by remember(l.photoPath) { mutableStateOf<String?>(null) }
+    val pratinjau = androidx.compose.ui.platform.LocalInspectionMode.current
     LaunchedEffect(l.photoPath) {
+        if (pratinjau) return@LaunchedEffect
         foto = l.photoPath?.let { runCatching { Repo.urlFoto(it) }.getOrNull() }
     }
     val status = Status.dari(l.status)
@@ -230,8 +237,10 @@ fun DetailLaporan(vm: AppViewModel, l: Laporan, tutup: () -> Unit, aksi: @Compos
         Modifier
             .fillMaxSize()
             .background(Warna.Latar)
-            .verticalScroll(rememberScrollState())
-            .statusBarsPadding(),
+            .statusBarsPadding()
+            // Area gulir mengecil saat keyboard muncul, jadi kolom chat tidak tertutup.
+            .imePadding()
+            .verticalScroll(rememberScrollState()),
     ) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(l.kode, color = Warna.TintaLembut, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 8.dp).weight(1f))
@@ -279,6 +288,37 @@ fun DetailLaporan(vm: AppViewModel, l: Laporan, tutup: () -> Unit, aksi: @Compos
         Spacer(Modifier.height(18.dp))
         Column(Modifier.padding(horizontal = 18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             aksi?.invoke()
+            if (milikSaya && status == Status.MENUNGGU && l.assignedTo == null) {
+                var tanya by remember(l.id) { mutableStateOf(false) }
+                var sibuk by remember(l.id) { mutableStateOf(false) }
+                TombolSekunder(
+                    "Hapus laporan",
+                    onClick = { tanya = true },
+                    modifier = Modifier.fillMaxWidth(),
+                    ikon = Icons.Rounded.Delete,
+                )
+                if (tanya) {
+                    DialogHapus(
+                        kode = l.kode,
+                        sibuk = sibuk,
+                        batal = { tanya = false },
+                        hapus = {
+                            sibuk = true
+                            lingkup.launch {
+                                val ok = vm.hapus(l)
+                                sibuk = false
+                                tanya = false
+                                if (ok) {
+                                    vm.kabari("Laporan ${l.kode} dihapus")
+                                    tutup()
+                                } else {
+                                    vm.kabari("Laporan gagal dihapus")
+                                }
+                            }
+                        },
+                    )
+                }
+            }
             if (milikSaya && l.assignedTo != null && status != Status.SELESAI) {
                 TombolUtama(
                     "Chat petugas di WhatsApp",
@@ -301,6 +341,72 @@ fun DetailLaporan(vm: AppViewModel, l: Laporan, tutup: () -> Unit, aksi: @Compos
         }
         Spacer(Modifier.navigationBarsPadding().height(30.dp))
     }
+}
+
+/** Popup setelah daftar: menanyakan nama panggilan, lalu disimpan ke database. */
+@Composable
+fun DialogPanggilan(vm: AppViewModel) {
+    val sesi = vm.sesi ?: return
+    var teks by remember { mutableStateOf(sesi.nama.substringBefore(" ").takeIf { it.any(Char::isLetter) }.orEmpty()) }
+    var sibuk by remember { mutableStateOf(false) }
+    var galat by remember { mutableStateOf<String?>(null) }
+    val lingkup = rememberCoroutineScope()
+    val siap = teks.isNotBlank() && !sibuk
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = { },
+        properties = androidx.compose.ui.window.DialogProperties(dismissOnBackPress = false, dismissOnClickOutside = false),
+        icon = { Icon(androidx.compose.material.icons.Icons.Rounded.Person, null, tint = Warna.Merah) },
+        title = { Text("Kami bisa memanggilmu siapa?") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("Nama ini dipakai untuk menyapamu di aplikasi.", color = Warna.TintaLembut)
+                androidx.compose.material3.OutlinedTextField(
+                    value = teks,
+                    onValueChange = { teks = it.take(30); galat = null },
+                    singleLine = true,
+                    placeholder = { Text("Nama panggilan") },
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                galat?.let { Text(it, color = Warna.Merah, style = MaterialTheme.typography.bodyMedium) }
+            }
+        },
+        confirmButton = {
+            androidx.compose.material3.TextButton(
+                enabled = siap,
+                onClick = {
+                    sibuk = true
+                    lingkup.launch {
+                        galat = vm.simpanPanggilan(teks)
+                        sibuk = false
+                    }
+                },
+            ) { Text(if (sibuk) "Menyimpan…" else "Simpan", color = Warna.Merah, fontWeight = FontWeight.SemiBold) }
+        },
+        containerColor = Warna.Kartu,
+        shape = RoundedCornerShape(28.dp),
+    )
+}
+
+/** Dialog konfirmasi sebelum laporan dihapus. */
+@Composable
+fun DialogHapus(kode: String, sibuk: Boolean, batal: () -> Unit, hapus: () -> Unit) {
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = { if (!sibuk) batal() },
+        icon = { Icon(Icons.Rounded.Delete, null, tint = Warna.Merah) },
+        title = { Text("Hapus laporan?") },
+        text = { Text("Laporan $kode akan dihapus permanen dan tidak bisa dikembalikan.", color = Warna.TintaLembut) },
+        confirmButton = {
+            androidx.compose.material3.TextButton(onClick = hapus, enabled = !sibuk) {
+                Text(if (sibuk) "Menghapus…" else "Hapus", color = Warna.Merah, fontWeight = FontWeight.SemiBold)
+            }
+        },
+        dismissButton = {
+            androidx.compose.material3.TextButton(onClick = batal, enabled = !sibuk) { Text("Batal", color = Warna.Tinta) }
+        },
+        containerColor = Warna.Kartu,
+        shape = RoundedCornerShape(28.dp),
+    )
 }
 
 /** Garis waktu sederhana: dikirim → diambil petugas → status sekarang. */
@@ -339,29 +445,33 @@ private fun Garis(l: Laporan, vm: AppViewModel) {
     }
 }
 
-/** Peringatan laporan asal-asalan. 3 peringatan = tidak bisa membuat laporan baru. */
+/** Tanpa blokir: laporan asal-asalan ditolak TanggapAI, pelapor cukup diberi notif peringatan. */
 @Composable
-fun BannerPeringatan(jumlah: Int) {
-    if (jumlah <= 0) return
-    val blokir = jumlah >= 3
-    Column(
-        Modifier
-            .padding(horizontal = 18.dp, vertical = 6.dp)
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(18.dp))
-            .background(Warna.MerahLembut)
-            .padding(14.dp),
+fun BannerPeringatan(milik: List<Laporan>) {
+    var ditutup by rememberSaveable { mutableStateOf(false) }
+    val ditolakAi = milik.filter { it.status == "ditolak" && it.aiVerdict == "asal" }
+    if (ditutup || ditolakAi.isEmpty()) return
+    val terbaru = ditolakAi.first()
+    Box(
+        Modifier.padding(horizontal = 18.dp, vertical = 8.dp).fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp)).background(Color(0xFFFFF7EA)).padding(16.dp),
     ) {
-        Text(
-            if (blokir) "Akunmu diblokir dari membuat laporan" else "Peringatan $jumlah/3",
-            color = Warna.MerahTua,
-            fontWeight = FontWeight.Bold,
-        )
-        Text(
-            if (blokir) "Kamu sudah 3 kali mengirim laporan asal-asalan. Hubungi petugas sarana untuk membuka blokir."
-            else "Ada laporanmu yang ditandai asal-asalan. Setelah 3 peringatan, akunmu tidak bisa membuat laporan baru.",
-            color = Warna.MerahTua,
-            fontSize = 13.sp,
+        Column(Modifier.padding(end = 28.dp)) {
+            Text(
+                if (ditolakAi.size > 1) "Peringatan: ${ditolakAi.size} laporanmu ditolak TanggapAI"
+                else "Peringatan: laporan ${terbaru.kode} ditolak TanggapAI",
+                fontWeight = FontWeight.Bold, color = Color(0xFF5A3700), fontSize = 15.sp,
+            )
+            Spacer(Modifier.height(4.dp))
+            Text(
+                (terbaru.aiAlasan?.takeIf { it.isNotBlank() } ?: "Isi laporan tidak jelas atau bukan kerusakan fasilitas.") +
+                    " Tulis laporan dengan jelas: apa yang rusak dan di mana.",
+                color = Color(0xFF6B4200), fontSize = 13.sp,
+            )
+        }
+        Icon(
+            Icons.Rounded.Close, "Tutup peringatan", tint = Color(0xFF6B4200),
+            modifier = Modifier.align(Alignment.TopEnd).size(22.dp).clickable { ditutup = true },
         )
     }
 }

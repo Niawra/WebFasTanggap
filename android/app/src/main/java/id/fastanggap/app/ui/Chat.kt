@@ -1,5 +1,10 @@
+@file:OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class, androidx.compose.foundation.ExperimentalFoundationApi::class)
+
 package id.fastanggap.app.ui
 
+import androidx.compose.foundation.layout.isImeVisible
+import androidx.compose.foundation.relocation.bringIntoViewRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -61,13 +66,31 @@ fun KartuChat(vm: AppViewModel, l: Laporan, modifier: Modifier = Modifier) {
     var tulis by remember(l.id) { mutableStateOf("") }
     var mengirim by remember { mutableStateOf(false) }
     val lingkup = rememberCoroutineScope()
+    val kolomTulis = remember { androidx.compose.foundation.relocation.BringIntoViewRequester() }
+    var fokus by remember { mutableStateOf(false) }
+    val keyboardMuncul = androidx.compose.foundation.layout.WindowInsets.isImeVisible
+    // Setelah keyboard selesai muncul (atau pesan baru masuk), gulir agar kolom tulis terlihat.
+    LaunchedEffect(fokus, keyboardMuncul, pesan.size) {
+        if (fokus) {
+            kotlinx.coroutines.delay(250)
+            kolomTulis.bringIntoView()
+        }
+    }
 
     suspend fun lengkapiNama(ids: Collection<String>) {
         val kurang = ids.filter { it !in profil }
-        if (kurang.isNotEmpty()) runCatching { profil.putAll(Repo.namaPengguna(kurang)) }
+        if (kurang.isNotEmpty()) runCatching { profil.putAll(Repo.namaChat(l.id, kurang)) }
     }
 
+    val pratinjau = androidx.compose.ui.platform.LocalInspectionMode.current
     LaunchedEffect(l.id) {
+        if (pratinjau) {
+            // Mode @Preview: pakai data contoh, jangan sentuh Supabase.
+            profil.putAll(id.fastanggap.app.data.ContohData.profil)
+            pesan.addAll(id.fastanggap.app.data.ContohData.pesan.filter { it.reportId == l.id })
+            memuat = false
+            return@LaunchedEffect
+        }
         val awal = runCatching { Repo.muatChat(l.id) }.getOrDefault(emptyList())
         lengkapiNama(awal.map { it.senderId }.toSet())
         pesan.clear()
@@ -109,12 +132,15 @@ fun KartuChat(vm: AppViewModel, l: Laporan, modifier: Modifier = Modifier) {
                         fontSize = 14.sp,
                         modifier = Modifier.align(Alignment.CenterHorizontally),
                     )
-                    else -> pesan.forEach { p -> Gelembung(p, p.senderId == sesi.id, profil[p.senderId]) }
+                    else -> pesan.forEach { p -> Gelembung(p, p.senderId == sesi.id, profil[p.senderId], pelapor = p.senderId == l.reporterId) }
                 }
             }
             if (!tutup) {
                 Spacer(Modifier.height(12.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(
+                    Modifier.bringIntoViewRequester(kolomTulis),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
                     OutlinedTextField(
                         value = tulis,
                         onValueChange = { if (it.length <= 1000) tulis = it },
@@ -122,7 +148,7 @@ fun KartuChat(vm: AppViewModel, l: Laporan, modifier: Modifier = Modifier) {
                         shape = RoundedCornerShape(50),
                         maxLines = 4,
                         colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = Warna.Merah, cursorColor = Warna.Merah),
-                        modifier = Modifier.weight(1f),
+                        modifier = Modifier.weight(1f).onFocusChanged { fokus = it.isFocused },
                     )
                     Spacer(Modifier.size(8.dp))
                     val bisa = tulis.isNotBlank() && !mengirim
@@ -150,7 +176,7 @@ fun KartuChat(vm: AppViewModel, l: Laporan, modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun Gelembung(p: Pesan, milikku: Boolean, profil: Profil?) {
+private fun Gelembung(p: Pesan, milikku: Boolean, profil: Profil?, pelapor: Boolean = false) {
     Box(Modifier.fillMaxWidth(), contentAlignment = if (milikku) Alignment.CenterEnd else Alignment.CenterStart) {
         Column(
             Modifier
@@ -163,10 +189,26 @@ private fun Gelembung(p: Pesan, milikku: Boolean, profil: Profil?) {
                 .padding(horizontal = 13.dp, vertical = 8.dp),
         ) {
             val warna = if (milikku) Color.White else Warna.Tinta
-            val nama = if (milikku) "Kamu" else (profil?.nama ?: "Pengguna") + if (profil?.role == "petugas") " · petugas" else ""
+            // Utamakan nama panggilan; kalau profil tidak terbaca, tebak dari perannya di laporan.
+            val petugas = profil?.role?.let { it == "petugas" } ?: !pelapor
+            val dasar = profil?.nickname?.trim()?.ifBlank { null } ?: profil?.nama?.trim()?.ifBlank { null }
+                ?: if (petugas) "Petugas" else "Pelapor"
+            val nama = if (milikku) "Kamu" else dasar + if (petugas && dasar != "Petugas") " · petugas" else ""
             Text(nama, color = warna.copy(alpha = 0.8f), fontSize = 11.sp)
             Text(p.body, color = warna, fontSize = 15.sp)
             Text(sejak(p.createdAt), color = warna.copy(alpha = 0.6f), fontSize = 10.sp, modifier = Modifier.align(Alignment.End))
+        }
+    }
+}
+
+@androidx.compose.ui.tooling.preview.Preview(name = "Gelembung chat", showBackground = true)
+@Composable
+private fun PreviewGelembung() {
+    TemaFasTanggap {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            val saya = id.fastanggap.app.data.ContohData.siswa.id
+            Gelembung(id.fastanggap.app.data.ContohData.pesan[0], milikku = saya == id.fastanggap.app.data.ContohData.pesan[0].senderId, profil = id.fastanggap.app.data.ContohData.profil[saya])
+            Gelembung(id.fastanggap.app.data.ContohData.pesan[1], milikku = false, profil = id.fastanggap.app.data.ContohData.profil[id.fastanggap.app.data.ContohData.petugas.id])
         }
     }
 }

@@ -1,6 +1,12 @@
 package id.fastanggap.app.ui
 
+import android.Manifest
+import android.os.Build
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.ui.platform.LocalContext
+import id.fastanggap.app.notif.Notifikasi
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
@@ -62,6 +68,7 @@ import id.fastanggap.app.ui.petugas.RingkasanPetugas
 import id.fastanggap.app.ui.petugas.TugasSaya
 import id.fastanggap.app.ui.siswa.BerandaSiswa
 import id.fastanggap.app.ui.siswa.DetailLaporan
+import id.fastanggap.app.ui.siswa.DialogPanggilan
 import id.fastanggap.app.ui.siswa.LaporanSaya
 import id.fastanggap.app.ui.siswa.LaporFlow
 import kotlinx.coroutines.delay
@@ -82,7 +89,12 @@ fun Aplikasi(vm: AppViewModel) {
                 0 -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     CircularProgressIndicator(color = Warna.Merah)
                 }
-                1 -> MasukLayar(vm)
+                1 -> {
+                    var daftar by rememberSaveable { mutableStateOf(false) }
+                    BackHandler(enabled = daftar) { daftar = false }
+                    if (daftar) DaftarLayar(vm, keMasuk = { daftar = false })
+                    else MasukLayar(vm, keDaftar = { daftar = true })
+                }
                 else -> Rangka(vm)
             }
         }
@@ -100,6 +112,27 @@ private fun Rangka(vm: AppViewModel) {
     var lapor by remember { mutableStateOf(false) }
     var detail by remember { mutableStateOf<Laporan?>(null) }
     var ai by remember { mutableStateOf(false) }
+
+    // Android 13+: minta izin notifikasi sistem setelah masuk (sistem membatasi maksimal 2 kali tolak).
+    val konteks = LocalContext.current
+    val mintaIzin = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { boleh ->
+        if (!boleh) vm.kabari("Notifikasi dimatikan. Izinkan di Pengaturan HP.")
+    }
+    LaunchedEffect(Unit) {
+        if (!Notifikasi.bolehTampil(konteks) && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            mintaIzin.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+    }
+
+    // Notifikasi diketuk: buka detail laporannya begitu datanya sudah termuat.
+    LaunchedEffect(vm.bukaId, vm.laporan, vm.tersembunyi) {
+        val id = vm.bukaId ?: return@LaunchedEffect
+        val l = (vm.laporan + vm.tersembunyi).firstOrNull { it.id == id } ?: return@LaunchedEffect
+        ai = false
+        lapor = false
+        detail = l
+        vm.selesaiBuka()
+    }
 
     BackHandler(enabled = ai || lapor || detail != null || tab != 0) {
         when {
@@ -124,6 +157,9 @@ private fun Rangka(vm: AppViewModel) {
             ItemNav("Akun", Icons.Rounded.Person),
         )
     }
+
+    // Siswa yang belum punya nama panggilan (baru daftar) ditanya lewat popup.
+    if (!petugas && sesi.panggilan.isBlank()) DialogPanggilan(vm)
 
     Box(Modifier.fillMaxSize()) {
         Box(

@@ -18,13 +18,14 @@
     <script type="importmap">
       { "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.169.0/build/three.module.js" } }
     </script>
-    <link rel="stylesheet" href="assets/css/style.css" />
-    <link rel="stylesheet" href="assets/css/portal.css" />
-    <link rel="stylesheet" href="assets/css/tanggap-ai.css" />
-    <link rel="stylesheet" href="assets/css/auth.css" />
-    <link rel="stylesheet" href="assets/css/aplikasi.css" />
-    <link rel="stylesheet" href="assets/css/app-gaya.css" />
-  </head>
+    <link rel="stylesheet" href="assets/css/style.css?v=20261119c" />
+    <link rel="stylesheet" href="assets/css/portal.css?v=20261119c" />
+    <link rel="stylesheet" href="assets/css/tanggap-ai.css?v=20261202a" />
+    <link rel="stylesheet" href="assets/css/auth.css?v=20261119c" />
+    <link rel="stylesheet" href="assets/css/aplikasi.css?v=20261119c" />
+    <link rel="stylesheet" href="assets/css/app-gaya.css?v=20261119c" />
+    <link rel="icon" type="image/png" href="figure/favicon.png" />
+</head>
   <body>
     <!-- Layar pembuka: palu memperbaiki kursi rusak, turun ke bawah setelah data siap -->
     <div class="layar-muat" id="layarMuat" role="status" aria-live="polite" aria-label="Memuat FasTanggap">
@@ -70,7 +71,7 @@
     <header class="bilah" id="bilah">
       <div class="bilah__isi">
         <a class="merek" href="#/" aria-label="FasTanggap, ke beranda">
-          <span class="merek__logo" aria-hidden="true">FT</span>
+          <span class="merek__logo" aria-hidden="true"><img src="figure/logo.png" alt="" /></span>
           <span class="merek__tumpuk">
             <span class="merek__teks">Fas<strong>Tanggap</strong></span>
             <small>Pelaporan Kerusakan Fasilitas</small>
@@ -98,7 +99,7 @@
       <div class="kaki__isi">
         <div class="kaki__merek">
           <a class="merek merek--terang" href="#/">
-            <span class="merek__logo" aria-hidden="true">FT</span>
+            <span class="merek__logo" aria-hidden="true"><img src="figure/logo.png" alt="" /></span>
             <span class="merek__tumpuk">
               <span class="merek__teks">Fas<strong>Tanggap</strong></span>
               <small>SMK Telkom Purwokerto</small>
@@ -141,13 +142,15 @@
       document.getElementById("tahun").textContent = new Date().getFullYear();
     </script>
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/lenis@1.3.4/dist/lenis.min.js"></script>
+    <script src="assets/js/gulir-halus.js"></script>
     <script src="assets/js/config.js"></script>
-    <script src="assets/js/store.js"></script>
+    <script src="assets/js/store.js?v=20261119c"></script>
     <script src="assets/js/aplikasi-demo.js"></script>
-    <script src="assets/js/app.js"></script>
-    <script src="assets/js/portal-app.js"></script>
+    <script src="assets/js/app.js?v=20261119c"></script>
+    <script src="assets/js/portal-app.js?v=20261119c"></script>
     <script src="assets/js/gerak.js"></script>
-    <script src="assets/js/tanggap-ai.js"></script>
+    <script src="assets/js/tanggap-ai.js?v=20261202a"></script>
     <script type="module" src="assets/js/cerita3d.js"></script>
   </body>
 </html>

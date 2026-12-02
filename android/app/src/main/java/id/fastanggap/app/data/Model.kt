@@ -40,6 +40,7 @@ data class Profil(
     @SerialName("class_name") val kelas: String? = null,
     val phone: String? = null,
     @SerialName("warning_count") val peringatan: Int = 0,
+    val nickname: String? = null,
 )
 
 /** Kategori atau lokasi. */
@@ -77,6 +78,9 @@ data class Catatan(
     val note: String,
 )
 
+@Serializable
+data class IsiCatatan(val note: String = "")
+
 enum class Peran { SISWA, PETUGAS }
 
 data class Sesi(
@@ -87,6 +91,8 @@ data class Sesi(
     val kelas: String,
     val telepon: String,
     val peringatan: Int = 0,
+    /** Nama panggilan pilihan siswa; kosong berarti popup perlu ditampilkan. */
+    val panggilan: String = "",
 )
 
 /** Status di database → label dan warna yang dipakai di aplikasi. */

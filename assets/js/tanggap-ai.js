@@ -30,8 +30,69 @@
     messages: [], // Array: { id, role: 'user'|'model', text, time, error: boolean }
     history: [],  // Array: { role: 'user'|'model', text } (hanya giliran yang selesai)
     lastFailedMessage: null,
+    lastFailedFoto: null,
     currentError: null, // { message: string, code: string } | null
+    fotoTerpilih: null, // data URL foto yang akan dikirim bersama pesan berikutnya
+    fotoTerakhir: null, // foto terakhir yang sudah dianalisis (ikut terkirim bersama draf laporan)
   };
+
+  // Foto chat diperkecil dulu supaya ringan dikirim ke server (batas body server 3 MB).
+  const SISI_MAKS_FOTO = 1024;
+  function perkecilFotoChat(berkas) {
+    return new Promise((selesai, gagal) => {
+      if (!berkas || !/^image\//.test(berkas.type)) return gagal(new Error("Berkas bukan gambar."));
+      const pembaca = new FileReader();
+      pembaca.onerror = () => gagal(new Error("Foto tidak bisa dibaca."));
+      pembaca.onload = () => {
+        const img = new Image();
+        img.onerror = () => gagal(new Error("Foto tidak bisa dibuka."));
+        img.onload = () => {
+          const skala = Math.min(1, SISI_MAKS_FOTO / Math.max(img.width, img.height));
+          const kanvas = document.createElement("canvas");
+          kanvas.width = Math.round(img.width * skala);
+          kanvas.height = Math.round(img.height * skala);
+          const ctx = kanvas.getContext("2d");
+          ctx.fillStyle = "#fff";
+          ctx.fillRect(0, 0, kanvas.width, kanvas.height);
+          ctx.drawImage(img, 0, 0, kanvas.width, kanvas.height);
+          selesai(kanvas.toDataURL("image/jpeg", 0.75));
+        };
+        img.src = pembaca.result;
+      };
+      pembaca.readAsDataURL(berkas);
+    });
+  }
+
+  // Pratinjau foto terpilih di atas kolom ketik.
+  function renderPratinjauFoto() {
+    const wadah = document.getElementById("tanggapAiFotoPratinjau");
+    const sendBtn = document.getElementById("tanggapAiSendBtn");
+    const inputEl = document.getElementById("tanggapAiInput");
+    if (!wadah) return;
+    wadah.replaceChildren();
+    wadah.hidden = !state.fotoTerpilih;
+    if (state.fotoTerpilih) {
+      const img = document.createElement("img");
+      img.src = state.fotoTerpilih;
+      img.alt = "Foto yang akan dikirim";
+      const label = document.createElement("span");
+      label.textContent = "Foto siap dianalisis TanggapAI";
+      const hapus = document.createElement("button");
+      hapus.type = "button";
+      hapus.className = "tanggap-ai-foto-pratinjau__hapus";
+      hapus.setAttribute("aria-label", "Batalkan foto");
+      hapus.textContent = "×";
+      hapus.addEventListener("click", () => {
+        state.fotoTerpilih = null;
+        renderPratinjauFoto();
+      });
+      wadah.append(img, label, hapus);
+    }
+    if (sendBtn) {
+      const adaTeks = inputEl ? inputEl.value.trim().length > 0 : false;
+      sendBtn.disabled = state.isLoading || (!adaTeks && !state.fotoTerpilih);
+    }
+  }
 
   // Daftar Quick Prompts Bawaan
   const QUICK_PROMPTS = [
@@ -313,12 +374,18 @@
     const messagesContainer = document.createElement("div");
     messagesContainer.className = "tanggap-ai-messages";
     messagesContainer.id = "tanggapAiMessages";
+    messagesContainer.setAttribute("data-lenis-prevent", "");
 
     // Input Area
     const inputArea = document.createElement("div");
     inputArea.className = "tanggap-ai-input-area";
     inputArea.innerHTML = `
+      <div class="tanggap-ai-foto-pratinjau" id="tanggapAiFotoPratinjau" hidden></div>
       <div class="tanggap-ai-input-box">
+        <input type="file" id="tanggapAiFotoInput" accept="image/*" hidden />
+        <button class="tanggap-ai-foto-btn" id="tanggapAiFotoBtn" type="button" title="Kirim foto untuk dianalisis" aria-label="Lampirkan foto">
+          <svg viewBox="0 0 24 24"><path d="M9 3 7.17 5H4a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-3.17L15 3H9zm3 15a5 5 0 1 1 0-10 5 5 0 0 1 0 10zm0-2a3 3 0 1 0 0-6 3 3 0 0 0 0 6z"/></svg>
+        </button>
         <textarea
           class="tanggap-ai-textarea"
           id="tanggapAiInput"
@@ -411,7 +478,18 @@
       content.className = "tanggap-ai-msg__content";
 
       // Render teks dengan aman
-      renderKontenPesanAman(content, msg.text);
+      if (msg.foto) {
+        const img = document.createElement("img");
+        img.className = "tanggap-ai-msg__foto";
+        img.src = msg.foto;
+        img.alt = "Foto yang dikirim";
+        content.appendChild(img);
+        const teks = document.createElement("div");
+        renderKontenPesanAman(teks, msg.text);
+        content.appendChild(teks);
+      } else {
+        renderKontenPesanAman(content, msg.text);
+      }
 
       const time = document.createElement("span");
       time.className = "tanggap-ai-msg__time";
@@ -461,7 +539,7 @@
     let handlerAksi = () => {
       if (state.lastFailedMessage && !state.isLoading) {
         state.currentError = null;
-        kirimPesan(state.lastFailedMessage, dom, true); // isRetry = true
+        kirimPesan(state.lastFailedMessage, dom, true, state.lastFailedFoto); // isRetry = true
       }
     };
 
@@ -564,7 +642,7 @@
     }
     tombol.disabled = true;
     tombol.textContent = "Mengirim...";
-    const hasil = await Store.tambahLaporan({ kategoriId: kat.id, lokasi: d.lokasi, judul: d.judul, deskripsi: d.deskripsi, foto: null });
+    const hasil = await Store.tambahLaporan({ kategoriId: kat.id, lokasi: d.lokasi, judul: d.judul, deskripsi: d.deskripsi, foto: msg.fotoLaporan || null });
     let balasan;
     if (!hasil.ok) {
       tombol.disabled = false;
@@ -572,7 +650,7 @@
       balasan = `Laporan gagal dikirim: ${hasil.pesan}`;
     } else if (hasil.verifikasi && hasil.verifikasi.verdict === "asal") {
       msg.terkirim = "Ditolak otomatis";
-      balasan = `Laporan ditolak otomatis karena dinilai asal-asalan (${hasil.verifikasi.alasan}). Akunmu mendapat peringatan.`;
+      balasan = `Laporan ditolak otomatis: ${hasil.verifikasi.alasan}. Coba tulis ulang dengan jelas apa yang rusak dan di mana.`;
     } else {
       msg.terkirim = `Terkirim · ${hasil.laporan.kode}`;
       balasan = `Laporan **${hasil.laporan.kode}** terkirim ke petugas. Pantau statusnya di #/laporan.`;
@@ -581,12 +659,14 @@
     renderTampilanChat(dom);
   }
 
-  async function kirimPesan(teksPesan, dom, isRetry = false) {
+  async function kirimPesan(teksPesan, dom, isRetry = false, fotoUlang = null) {
     const inputEl = document.getElementById("tanggapAiInput");
     const sendBtn = document.getElementById("tanggapAiSendBtn");
     const charCountEl = document.getElementById("tanggapAiCharCount");
 
-    const pesanBersih = String(teksPesan || "").trim();
+    // Foto: dari pratinjau (kirim baru) atau dari percobaan yang gagal (retry).
+    const foto = isRetry ? fotoUlang : state.fotoTerpilih;
+    const pesanBersih = String(teksPesan || "").trim() || (foto ? "Tolong lihat foto ini." : "");
     if (!pesanBersih || state.isLoading) return;
 
     if (pesanBersih.length > MAX_CHAR_LENGTH) {
@@ -616,7 +696,12 @@
 
     // Catat pesan untuk keperluan retry jika gagal
     state.lastFailedMessage = pesanBersih;
+    state.lastFailedFoto = foto;
     state.currentError = null;
+    if (!isRetry && foto) {
+      state.fotoTerpilih = null;
+      renderPratinjauFoto();
+    }
 
     // Jika bukan retry, tambahkan bubble pesan pengguna ke tampilan
     // Jika retry, bubble pengguna sebelumnya dipertahankan agar tidak terduplikasi
@@ -625,6 +710,7 @@
         id: "msg-" + Date.now(),
         role: "user",
         text: pesanBersih,
+        foto: foto || null,
         time: formatWaktuSekarang(),
       });
     }
@@ -655,6 +741,7 @@
           message: pesanBersih,
           history: state.history.slice(-4), // Maksimal 4 pesan riwayat (2 pasangan giliran yang telah selesai)!
           ...daftarReferensiLaporan(),
+          ...(foto ? { image: foto } : {}),
         }),
       });
 
@@ -662,13 +749,15 @@
 
       if (response.ok && resJson && resJson.success) {
         state.lastFailedMessage = null;
+        state.lastFailedFoto = null;
         state.currentError = null;
+        if (foto) state.fotoTerakhir = foto;
         const balasanAI = resJson.reply || "Mohon maaf, TanggapAI tidak dapat memproses jawaban saat ini.";
 
         // Catat pasangan giliran yang berhasil ke riwayat percakapan
         state.history.push({
           role: "user",
-          text: pesanBersih,
+          text: foto ? `[Mengirim foto] ${pesanBersih}` : pesanBersih,
         });
         state.history.push({
           role: "model",
@@ -682,6 +771,7 @@
           text: balasanAI,
           time: formatWaktuSekarang(),
           draf: resJson.draft || null,
+          fotoLaporan: resJson.draft ? state.fotoTerakhir : null,
         });
 
         perbaruiStatusKoneksi("online", dom);
@@ -694,6 +784,8 @@
           pesanUser = "Sesi login Anda telah berakhir atau token tidak valid. Silakan masuk kembali.";
         } else if (response.status === 429) {
           pesanUser = "Batas penggunaan pesan tercapai (maksimal 10 pesan per 15 menit). Silakan coba lagi beberapa saat.";
+        } else if (response.status === 413) {
+          pesanUser = "Foto terlalu besar untuk dikirim. Coba pilih foto lain.";
         } else if (response.status === 504) {
           pesanUser = "Permintaan ke TanggapAI melebihi batas waktu (timeout 25 detik). Silakan coba kirim ulang.";
         } else if (response.status === 503) {
@@ -717,7 +809,7 @@
         inputEl.focus();
       }
       if (sendBtn) {
-        sendBtn.disabled = inputEl ? inputEl.value.trim().length === 0 : true;
+        sendBtn.disabled = (inputEl ? inputEl.value.trim().length === 0 : true) && !state.fotoTerpilih;
       }
     }
   }
@@ -780,7 +872,11 @@
       state.messages = [];
       state.history = [];
       state.lastFailedMessage = null;
+      state.lastFailedFoto = null;
       state.currentError = null;
+      state.fotoTerpilih = null;
+      state.fotoTerakhir = null;
+      renderPratinjauFoto();
       renderTampilanChat(dom);
       if (inputEl) inputEl.focus();
     });
@@ -831,7 +927,7 @@
 
         // Update status send button
         if (sendBtn) {
-          sendBtn.disabled = val.trim().length === 0 || state.isLoading;
+          sendBtn.disabled = (val.trim().length === 0 && !state.fotoTerpilih) || state.isLoading;
         }
 
         // Auto-resize tinggi textarea
@@ -849,6 +945,26 @@
         }
       });
     }
+
+    // Tombol Foto: pilih gambar, perkecil, tampilkan pratinjau
+    const fotoBtn = document.getElementById("tanggapAiFotoBtn");
+    const fotoInput = document.getElementById("tanggapAiFotoInput");
+    fotoBtn?.addEventListener("click", () => {
+      if (!state.isLoading) fotoInput?.click();
+    });
+    fotoInput?.addEventListener("change", async () => {
+      const berkas = fotoInput.files && fotoInput.files[0];
+      fotoInput.value = "";
+      if (!berkas) return;
+      try {
+        state.fotoTerpilih = await perkecilFotoChat(berkas);
+      } catch (err) {
+        state.fotoTerpilih = null;
+        alert(err.message || "Foto tidak bisa dipakai.");
+      }
+      renderPratinjauFoto();
+      inputEl?.focus();
+    });
 
     // Tombol Kirim
     if (sendBtn) {

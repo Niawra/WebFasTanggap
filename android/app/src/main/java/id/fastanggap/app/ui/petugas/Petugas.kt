@@ -40,6 +40,7 @@ import androidx.compose.material.icons.rounded.Logout
 import androidx.compose.material.icons.rounded.PanTool
 import androidx.compose.material.icons.rounded.Report
 import androidx.compose.material.icons.rounded.Phone
+import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.TaskAlt
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -69,6 +70,7 @@ import id.fastanggap.app.data.Laporan
 import id.fastanggap.app.data.Peran
 import id.fastanggap.app.data.Status
 import id.fastanggap.app.ui.AngkaBerhitung
+import id.fastanggap.app.ui.awalAnimasi
 import id.fastanggap.app.ui.Isian
 import id.fastanggap.app.ui.JudulBesar
 import id.fastanggap.app.ui.Kartu
@@ -268,9 +270,9 @@ fun AksiPetugas(vm: AppViewModel, l: Laporan) {
             }
         }
     }
-    // Laporan asal-asalan: sembunyikan + 1 peringatan ke pelapor. Tekan dua kali untuk memastikan.
+    // Laporan asal-asalan: langsung ditolak (tanpa peringatan/blokir). Tekan dua kali untuk memastikan.
     TombolSekunder(
-        if (yakinAsal) "Yakin? Tekan lagi untuk menyembunyikan" else "Tandai asal-asalan",
+        if (yakinAsal) "Yakin? Tekan lagi untuk menolak" else "Tandai asal-asalan",
         ikon = Icons.Rounded.Report,
         modifier = Modifier.fillMaxWidth(),
         onClick = {
@@ -279,7 +281,7 @@ fun AksiPetugas(vm: AppViewModel, l: Laporan) {
             } else {
                 lingkup.launch {
                     val ok = vm.tandaiAsal(l, catatan)
-                    vm.kabari(if (ok) "${l.kode} disembunyikan, pelapor diberi peringatan" else "Gagal menandai. Coba lagi.")
+                    vm.kabari(if (ok) "${l.kode} ditolak sebagai asal-asalan" else "Gagal menandai. Coba lagi.")
                     yakinAsal = false
                 }
             }
@@ -299,7 +301,7 @@ fun RingkasanPetugas(vm: AppViewModel) {
     val maks = (perKategori.maxOfOrNull { it.second } ?: 1).toFloat()
     val lingkup = rememberCoroutineScope()
 
-    val tumbuh = remember { Animatable(0f) }
+    val tumbuh = awalAnimasi().let { v -> remember { Animatable(v) } }
     LaunchedEffect(semua.size) {
         tumbuh.snapTo(0f)
         tumbuh.animateTo(1f, tween(1100, easing = FastOutSlowInEasing))
@@ -349,35 +351,6 @@ fun RingkasanPetugas(vm: AppViewModel) {
                 }
             }
         }
-        if (vm.tersembunyi.isNotEmpty()) {
-            item {
-                Kartu(Modifier.padding(horizontal = 18.dp, vertical = 8.dp).fillMaxWidth()) {
-                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Text("Laporan asal-asalan (${vm.tersembunyi.size})", style = MaterialTheme.typography.titleMedium)
-                        Text("Disembunyikan dan pelapornya diberi peringatan. Pulihkan jika ternyata laporan asli.", color = Warna.TintaLembut, fontSize = 12.sp)
-                        vm.tersembunyi.forEach { h ->
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Column(Modifier.weight(1f)) {
-                                    Text(h.title, fontWeight = FontWeight.SemiBold, maxLines = 1)
-                                    Text(h.aiAlasan ?: h.alasanTolak.orEmpty(), color = Warna.TintaLembut, fontSize = 12.sp, maxLines = 2)
-                                }
-                                Spacer(Modifier.width(8.dp))
-                                Text(
-                                    "Pulihkan",
-                                    color = Warna.Merah,
-                                    fontWeight = FontWeight.SemiBold,
-                                    modifier = Modifier.clip(RoundedCornerShape(50)).clickable {
-                                        lingkup.launch {
-                                            vm.kabari(if (vm.pulihkan(h)) "${h.kode} dipulihkan" else "Gagal memulihkan")
-                                        }
-                                    }.padding(horizontal = 10.dp, vertical = 6.dp),
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-        }
         item {
             Kartu(Modifier.padding(horizontal = 18.dp, vertical = 8.dp).fillMaxWidth()) {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -413,6 +386,9 @@ fun AkunLayar(vm: AppViewModel) {
     val lingkup = rememberCoroutineScope()
     var nomor by remember(sesi.telepon) { mutableStateOf(sesi.telepon) }
     var sibuk by remember { mutableStateOf(false) }
+    var panggilan by remember(sesi.panggilan) { mutableStateOf(sesi.panggilan) }
+    var sibukPanggilan by remember { mutableStateOf(false) }
+    val tampil = sesi.panggilan.ifBlank { sesi.nama }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = RuangBilah)) {
         item { JudulBesar("Akun") }
         item {
@@ -423,19 +399,48 @@ fun AkunLayar(vm: AppViewModel) {
                         contentAlignment = Alignment.Center,
                     ) {
                         Text(
-                            sesi.nama.split(" ").take(2).joinToString("") { it.take(1) }.uppercase(),
+                            tampil.split(" ").take(2).joinToString("") { it.take(1) }.uppercase(),
                             color = Color.White, fontWeight = FontWeight.Bold, fontSize = 20.sp,
                         )
                     }
                     Spacer(Modifier.width(14.dp))
                     Column {
-                        Text(sesi.nama, style = MaterialTheme.typography.titleMedium)
+                        Text(tampil, style = MaterialTheme.typography.titleMedium)
+                        if (sesi.panggilan.isNotBlank() && sesi.nama != sesi.panggilan && !sesi.nama.all { it.isDigit() }) {
+                            Text(sesi.nama, color = Warna.TintaLembut, fontSize = 13.sp)
+                        }
                         Text(
                             if (sesi.peran == Peran.PETUGAS) "Petugas sarana" else "Siswa${if (sesi.kelas.isNotBlank()) " · ${sesi.kelas}" else ""}",
                             color = Warna.TintaLembut, fontSize = 14.sp,
                         )
                         Text(sesi.email, color = Warna.TintaLembut, fontSize = 13.sp)
                     }
+                }
+            }
+        }
+        item {
+            Kartu(Modifier.padding(horizontal = 18.dp, vertical = 8.dp).fillMaxWidth()) {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("Nama panggilan", style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        if (sesi.peran == Peran.PETUGAS) "Nama yang dilihat pelapor di obrolan."
+                        else "Dipakai untuk menyapamu dan sebagai namamu di obrolan.",
+                        color = Warna.TintaLembut, fontSize = 13.sp,
+                    )
+                    Isian(panggilan, { panggilan = it.take(30) }, "Nama panggilan", Icons.Rounded.Person)
+                    TombolUtama(
+                        "Simpan nama panggilan",
+                        modifier = Modifier.fillMaxWidth(),
+                        aktif = panggilan.isNotBlank() && panggilan.trim() != sesi.panggilan,
+                        sibuk = sibukPanggilan,
+                        onClick = {
+                            sibukPanggilan = true
+                            lingkup.launch {
+                                vm.kabari(vm.simpanPanggilan(panggilan) ?: "Nama panggilan tersimpan")
+                                sibukPanggilan = false
+                            }
+                        },
+                    )
                 }
             }
         }
@@ -467,6 +472,22 @@ fun AkunLayar(vm: AppViewModel) {
                     )
                 }
             }
+        }
+        item {
+            // Diagnosa notifikasi: kapan terakhir pemantau mengecek dan apakah berhasil.
+            val konteks = androidx.compose.ui.platform.LocalContext.current
+            var diag by remember { mutableStateOf(id.fastanggap.app.notif.Pemeriksa.diagnosa(konteks)) }
+            androidx.compose.runtime.LaunchedEffect(Unit) {
+                while (true) {
+                    diag = id.fastanggap.app.notif.Pemeriksa.diagnosa(konteks)
+                    kotlinx.coroutines.delay(3_000)
+                }
+            }
+            Text(
+                "Notifikasi · $diag",
+                color = Warna.TintaLembut, fontSize = 12.sp,
+                modifier = Modifier.padding(horizontal = 22.dp, vertical = 4.dp),
+            )
         }
         item {
             TombolSekunder(

@@ -8,6 +8,7 @@
  */
 
 import { Router } from "express";
+import { ambilKonteksData } from "../services/ai/konteksData.js";
 import rateLimit from "express-rate-limit";
 import {
   kirimPesanAI,
@@ -16,6 +17,7 @@ import {
 } from "../services/ai/index.js";
 import { authMiddleware } from "../services/supabase.js";
 import { promptPembuatLaporan, ambilDrafLaporan } from "../prompts/drafLaporan.js";
+import { periksaFotoChat, PROMPT_ANALISIS_FOTO } from "../prompts/fotoChat.js";
 
 const router = Router();
 
@@ -84,7 +86,18 @@ router.post("/chat", authMiddleware, chatRateLimiter, async (req, res) => {
     });
   }
 
-  const { message, history } = req.body;
+  const { history } = req.body;
+  let { message } = req.body;
+
+  // 1b. Foto opsional (data URL). Kalau ada foto tanpa teks, pakai pertanyaan bawaan.
+  const cekFoto = periksaFotoChat(req.body.image);
+  if (cekFoto.galat) {
+    return res.status(400).json({ success: false, reply: null, error: cekFoto.galat });
+  }
+  const foto = cekFoto.foto;
+  if (foto && (message === undefined || message === null || (typeof message === "string" && !message.trim()))) {
+    message = "Tolong lihat foto ini.";
+  }
 
   // 2. Validasi Properti 'message'
   if (message === undefined || message === null) {
@@ -163,6 +176,16 @@ router.post("/chat", authMiddleware, chatRateLimiter, async (req, res) => {
       provider = "gemini";
     }
 
+    // Data nyata dari database (dibaca dengan token pengguna, RLS tetap berlaku). Dilewati saat uji mock.
+    const konteksData = clientMock
+      ? ""
+      : await ambilKonteksData({
+          token: String(req.headers.authorization || "").replace(/^Bearer\s+/i, "").trim(),
+          role: roleTerverifikasi,
+          userId: req.userAuth?.user?.id || "",
+          pesan: pesanBersih,
+        }).catch(() => "");
+
     const hasil = await kirimPesanAI({
       message: pesanBersih,
       history: Array.isArray(history) ? history : [],
@@ -170,7 +193,10 @@ router.post("/chat", authMiddleware, chatRateLimiter, async (req, res) => {
       userName: namaPengguna,
       client: clientMock,
       provider,
-      ekstra: roleTerverifikasi === "siswa" ? promptPembuatLaporan(req.body.kategori, req.body.lokasi) : "",
+      image: foto,
+      ekstra: [konteksData, roleTerverifikasi === "siswa" ? promptPembuatLaporan(req.body.kategori, req.body.lokasi) : "", foto ? PROMPT_ANALISIS_FOTO : ""]
+        .filter(Boolean)
+        .join("\n\n"),
     });
 
     // Draf laporan dari AI (hanya untuk siswa) -> dipisah dari teks balasan

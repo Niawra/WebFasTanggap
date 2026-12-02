@@ -16,7 +16,12 @@ import { kirimPesanOpenAi } from "./adapters/openaiAdapter.js";
 import { kirimPesanGroq } from "./adapters/groqAdapter.js";
 
 // Konfigurasi Batas Karakter & Provider
-export const DEFAULT_AI_PROVIDER = "groq";
+export const DEFAULT_AI_PROVIDER = "openai";
+
+// Groq dimatikan atas keputusan pemilik: chatbot hanya memakai gateway DeepSeek
+// (OPENAI_*). Kalau gateway mati, pengguna melihat pesan galat, bukan jawaban Groq.
+// Hapus "groq" dari daftar ini untuk menyalakannya lagi.
+export const PROVIDER_DIMATIKAN = Object.freeze(["groq"]);
 export const SUPPORTED_AI_PROVIDERS = Object.freeze(["groq", "gemini", "openai"]);
 export const MAX_MESSAGE_LENGTH = GEMINI_MAX_MESSAGE_LENGTH || 500;
 
@@ -35,7 +40,7 @@ export class AIServiceError extends Error {
 
 /**
  * Mendapatkan nama provider AI aktif dari variabel lingkungan AI_PROVIDER.
- * Fallback ke DEFAULT_AI_PROVIDER ('gemini') jika tidak disetel atau kosong.
+ * Fallback ke DEFAULT_AI_PROVIDER ('openai') jika tidak disetel atau kosong.
  * 
  * @returns {string}
  */
@@ -52,8 +57,13 @@ export function getAiProviderChain() {
   const daftar = String(process.env.AI_PROVIDER || "")
     .split(",")
     .map((p) => p.trim().toLowerCase())
-    .filter(Boolean);
-  return daftar.length ? daftar : [DEFAULT_AI_PROVIDER];
+    .filter((p) => p && !PROVIDER_DIMATIKAN.includes(p));
+  const urutan = daftar.length ? daftar : [DEFAULT_AI_PROVIDER];
+  // AI utama FasTanggap: kalau key gateway (OPENAI_API_KEY) terpasang, selalu dicoba paling dulu.
+  if (process.env.OPENAI_API_KEY && !urutan.includes("openai")) urutan.unshift("openai");
+  // Groq selalu jadi cadangan terakhir bila key-nya ada (gateway lewat tunnel bisa mati).
+  if (process.env.GROQ_API_KEY && !urutan.includes("groq")) urutan.push("groq");
+  return urutan;
 }
 
 /** Galat yang layak dicoba ulang ke provider berikutnya (bukan salah input pengguna). */
@@ -73,7 +83,18 @@ export async function denganCadangan(kerja, urutan = getAiProviderChain()) {
   let galatTerakhir;
   for (let i = 0; i < urutan.length; i++) {
     try {
-      return await kerja(urutan[i]);
+      try {
+        return await kerja(urutan[i]);
+      } catch (err) {
+        // Provider utama dicoba ulang sekali bila galatnya jaringan/server (tunnel kadang putus sesaat).
+        const status = Number(err?.statusCode || err?.status || 0);
+        const kodeTimeout = /TIMEOUT/i.test(String(err?.code || ""));
+        if (i === 0 && urutan.length > 1 && !kodeTimeout && (!status || status >= 500)) {
+          console.warn(`[TanggapAI] Provider '${urutan[i]}' gagal (${err?.code || err?.message}). Coba ulang sekali.`);
+          return await kerja(urutan[i]);
+        }
+        throw err;
+      }
     } catch (err) {
       galatTerakhir = err;
       const adaLagi = i < urutan.length - 1;
@@ -110,15 +131,24 @@ export async function kirimPesanAI({
   model,
   provider,
   ekstra = "",
+  image = null,
 } = {}) {
   const urutan = provider ? [String(provider).toLowerCase().trim()] : getAiProviderChain();
   return denganCadangan(
-    (p) => kirimKeSatuProvider({ message, history, role, userName, client, model, ekstra, providerAktif: p }),
+    (p) => kirimKeSatuProvider({ message, history, role, userName, client, model, ekstra, image, providerAktif: p }),
     urutan
   );
 }
 
-async function kirimKeSatuProvider({ message, history, role, userName, client, model, ekstra, providerAktif }) {
+async function kirimKeSatuProvider({ message, history, role, userName, client, model, ekstra, image, providerAktif }) {
+  // Hanya gateway OpenAI (DeepSeek) yang bisa membaca gambar. Provider lain menerima teks saja
+  // dan diberi tahu bahwa foto tidak bisa dilihat, supaya tidak mengarang isi foto.
+  if (image && providerAktif !== "openai") {
+    ekstra = [ekstra, "Pengguna melampirkan foto, tetapi saat ini kamu TIDAK bisa melihat foto. Katakan terus terang bahwa foto belum bisa dianalisis dan minta pengguna menjelaskan kerusakannya dengan kata-kata."]
+      .filter(Boolean)
+      .join("\n\n");
+    image = null;
+  }
 
   // Validasi apakah provider didukung pada sistem
   if (!SUPPORTED_AI_PROVIDERS.includes(providerAktif)) {
@@ -165,6 +195,7 @@ async function kirimKeSatuProvider({ message, history, role, userName, client, m
       client,
       model,
       ekstra,
+      image,
     });
   }
 

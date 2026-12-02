@@ -100,7 +100,7 @@ app.use("/figure", express.static(path.join(ROOT_FRONTEND, "figure")));
 app.get(["/", "/index.html"], (req, res) => res.sendFile(path.join(ROOT_FRONTEND, "index.html")));
 
 // 4. Parser Body JSON
-app.use(express.json({ limit: "1mb" }));
+app.use(express.json({ limit: "3mb" })); // cukup untuk foto chat TanggapAI yang sudah diperkecil
 
 // 5. Mount Routes
 app.use("/api", healthRouter);
