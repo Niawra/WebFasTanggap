@@ -37,10 +37,10 @@ Website, backoffice Laravel, dan sistem pelaporan kerusakan fasilitas sekolah un
 
 | No | Nama Lengkap | NIS / Absen | Akun GitHub | Peran Utama | Pembagian Tugas & Tanggung Jawab |
 |---|---|---|---|---|---|
-| 1 | `[Nama Anggota 1]` | `[NIS / No. Absen]` | `[@username1]` | **Project Lead & Frontend Web** | Menyusun arsitektur aplikasi, mengembangkan antarmuka portal web (`index.html`, `assets/css/`, `assets/js/app.js`), animasi & figur isometrik, serta koordinasi tim. |
-| 2 | `[Nama Anggota 2]` | `[NIS / No. Absen]` | `[@username2]` | **Backend AI & Backoffice Laravel** | Mengembangkan server Express (`server/`), integrasi TanggapAI (`/api/chat`, `/api/verifikasi-laporan`), serta pengembangan backoffice CRUD & autentikasi Laravel (`laravel/`). |
-| 3 | `[Nama Anggota 3]` | `[NIS / No. Absen]` | `[@username3]` | **Database (Supabase & ERD 3NF) & Notifikasi** | Merancang ERD 3NF, skema database, migrasi & RLS (`supabase/migrasi-*.sql`, `laravel/database/migrations/`), serta integrasi notifikasi WhatsApp (`kabari-wa`). |
-| 4 | `[Nama Anggota 4]` | `[NIS / No. Absen]` | `[@username4]` | **Mobile Android, UI/UX & Dokumentasi** | Mengembangkan aplikasi pendamping Android (`android/`), penyusunan sistem desain (`DESIGN.md`), pengujian alur aplikasi, serta penyusunan laporan & `README.md`. |
+| 1 | `Afrin Shabria E` | `02` | `@onyourjenooaell` | **Hipster** | bertanggung jawab dalam pembuatan Entity Relationship Diagram (ERD), penyusunan PowerPoint (PPT) dan laporan proyek, serta membantu Agun dalam merancang desain UI/UX menggunakan Figma. |
+| 2 | `Falah Rauf A.W ` | `10]` | `@FalahRauf` | **Hacker** | bertanggung jawab dalam pengembangan aplikasi dan website, implementasi fitur autentikasi (Sign In dan Sign Out), konfigurasi API Key, serta proses deployment aplikasi dalam bentuk APK. |
+| 3 | `Radithya Agun P.` | `21` | `@radit12-hash` | **Hipster** | bertanggung jawab dalam penyusunan PowerPoint (PPT), pembuatan logo aplikasi, serta perancangan desain UI/UX menggunakan Figma. |
+| 4 | `Tania Nurilia A.]` | `27` | `@Niawra` | **Hacker** | bertanggung jawab dalam pengembangan website dan aplikasi, deployment website, pengelolaan serta pengembangan database, dan pengembangan serta integrasi fitur chatbot. |
 
 ---
 
