@@ -38,7 +38,7 @@ Website, backoffice Laravel, dan sistem pelaporan kerusakan fasilitas sekolah un
 | No | Nama Lengkap | NIS / Absen | Akun GitHub | Peran Utama | Pembagian Tugas & Tanggung Jawab |
 |---|---|---|---|---|---|
 | 1 | `Afrin Shabria E` | `02` | `@onyourjenooaell` | **Hipster** | bertanggung jawab dalam pembuatan Entity Relationship Diagram (ERD), penyusunan PowerPoint (PPT) dan laporan proyek, serta membantu Agun dalam merancang desain UI/UX menggunakan Figma. |
-| 2 | `Falah Rauf A.W ` | `10]` | `@FalahRauf` | **Hacker** | bertanggung jawab dalam pengembangan aplikasi dan website, implementasi fitur autentikasi (Sign In dan Sign Out), konfigurasi API Key, serta proses deployment aplikasi dalam bentuk APK. |
+| 2 | `Falah Rauf A.W ` | `10` | `@FalahRauf` | **Hacker** | bertanggung jawab dalam pengembangan aplikasi dan website, implementasi fitur autentikasi (Sign In dan Sign Out), konfigurasi API Key, serta proses deployment aplikasi dalam bentuk APK. |
 | 3 | `Radithya Agun P.` | `21` | `@radit12-hash` | **Hipster** | bertanggung jawab dalam penyusunan PowerPoint (PPT), pembuatan logo aplikasi, serta perancangan desain UI/UX menggunakan Figma. |
 | 4 | `Tania Nurilia A.]` | `27` | `@Niawra` | **Hacker** | bertanggung jawab dalam pengembangan website dan aplikasi, deployment website, pengelolaan serta pengembangan database, dan pengembangan serta integrasi fitur chatbot. |
 
