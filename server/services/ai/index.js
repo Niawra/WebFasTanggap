@@ -131,15 +131,24 @@ export async function kirimPesanAI({
   model,
   provider,
   ekstra = "",
+  image = null,
 } = {}) {
   const urutan = provider ? [String(provider).toLowerCase().trim()] : getAiProviderChain();
   return denganCadangan(
-    (p) => kirimKeSatuProvider({ message, history, role, userName, client, model, ekstra, providerAktif: p }),
+    (p) => kirimKeSatuProvider({ message, history, role, userName, client, model, ekstra, image, providerAktif: p }),
     urutan
   );
 }
 
-async function kirimKeSatuProvider({ message, history, role, userName, client, model, ekstra, providerAktif }) {
+async function kirimKeSatuProvider({ message, history, role, userName, client, model, ekstra, image, providerAktif }) {
+  // Hanya gateway OpenAI (DeepSeek) yang bisa membaca gambar. Provider lain menerima teks saja
+  // dan diberi tahu bahwa foto tidak bisa dilihat, supaya tidak mengarang isi foto.
+  if (image && providerAktif !== "openai") {
+    ekstra = [ekstra, "Pengguna melampirkan foto, tetapi saat ini kamu TIDAK bisa melihat foto. Katakan terus terang bahwa foto belum bisa dianalisis dan minta pengguna menjelaskan kerusakannya dengan kata-kata."]
+      .filter(Boolean)
+      .join("\n\n");
+    image = null;
+  }
 
   // Validasi apakah provider didukung pada sistem
   if (!SUPPORTED_AI_PROVIDERS.includes(providerAktif)) {
@@ -186,6 +195,7 @@ async function kirimKeSatuProvider({ message, history, role, userName, client, m
       client,
       model,
       ekstra,
+      image,
     });
   }
 

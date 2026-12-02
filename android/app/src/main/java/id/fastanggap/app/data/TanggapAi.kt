@@ -1,5 +1,6 @@
 package id.fastanggap.app.data
 
+import android.util.Base64
 import id.fastanggap.app.BuildConfig
 import io.github.jan.supabase.auth.auth
 import kotlinx.coroutines.Dispatchers
@@ -66,9 +67,12 @@ object TanggapAi {
         riwayat: List<GiliranAi>,
         kategori: List<String> = emptyList(),
         lokasi: List<String> = emptyList(),
+        fotoJpeg: ByteArray? = null,
     ): BalasanAi = withContext(Dispatchers.IO) {
         val badan = buildJsonObject {
             put("message", pesan)
+            // Foto (opsional) dikirim sebagai data URL; server meneruskannya ke model AI yang bisa melihat gambar.
+            fotoJpeg?.let { put("image", "data:image/jpeg;base64," + Base64.encodeToString(it, Base64.NO_WRAP)) }
             if (kategori.isNotEmpty() && lokasi.isNotEmpty()) {
                 putJsonArray("kategori") { kategori.forEach { add(JsonPrimitive(it)) } }
                 putJsonArray("lokasi") { lokasi.forEach { add(JsonPrimitive(it)) } }
@@ -83,7 +87,7 @@ object TanggapAi {
         val koneksi = (URL(BuildConfig.TANGGAPAI_URL).openConnection() as HttpURLConnection).apply {
             requestMethod = "POST"
             connectTimeout = 15_000
-            readTimeout = 35_000
+            readTimeout = if (fotoJpeg != null) 60_000 else 35_000
             doOutput = true
             setRequestProperty("Content-Type", "application/json")
             Repo.supabase.auth.currentAccessTokenOrNull()?.let { setRequestProperty("Authorization", "Bearer $it") }
