@@ -119,7 +119,6 @@ Folder `laravel/` mengimplementasikan ketentuan backoffice berbasis Laravel:
   - Login (`POST /login` dengan rate limiter `throttle:5,1`) dan Logout (`POST /logout`) menggunakan **session** Laravel (`$request->session()->regenerate()`, `invalidate()`, `regenerateToken()`), dengan `SupabaseUserProvider` (`laravel/app/Auth/SupabaseUserProvider.php`) dan tabel `sessions` pada SQLite lokal.
   - Seluruh halaman backoffice (`/dashboard`, `/reports/*`) dilindungi middleware `auth`, sedangkan manajemen data master (`/categories/*`, `/locations/*`) dilindungi middleware `auth` + `petugas` (`PastikanPetugas.php` di `laravel/routes/web.php`).
 
----
 
 ## Teknologi yang Digunakan
 
@@ -131,7 +130,7 @@ Folder `laravel/` mengimplementasikan ketentuan backoffice berbasis Laravel:
 - **Aplikasi Mobile (Opsional):** Kotlin, Jetpack Compose, Gradle `9.5`, Android Gradle Plugin `9.3.2`.
 - **Deployment:** Vercel (`vercel.json`, `api/index.js`) dan Render (`render.yaml`).
 
----
+
 
 ## Struktur Direktori
 
