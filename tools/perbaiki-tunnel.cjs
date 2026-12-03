@@ -16,6 +16,9 @@ const KLIEN_9ROUTER = path.join(
 );
 const URL_PUBLIK = "https://rac8slv.abc-tunnel.us/v1/models";
 
+// Selesai tanpa process.exit() mendadak (di Windows bisa memunculkan "Assertion failed" walau sukses).
+class Selesai extends Error {}
+const keluar = (kode) => { process.exitCode = kode; throw new Selesai(); };
 const tidur = (ms) => new Promise((r) => setTimeout(r, ms));
 const log = (t) => console.log(`[perbaiki-tunnel] ${t}`);
 
@@ -68,38 +71,44 @@ async function cekPublik() {
     jalankanTerpisah(["9router", "--tray", "--skip-update"]);
     if (!(await tungguPort(20128, 60))) {
       log("9router belum menyala setelah 60 detik. Buka 9router manual lalu jalankan skrip ini lagi.");
-      process.exit(1);
+      keluar(1);
     }
     log("9router menyala.");
   }
 
-  // 3. Tunnel abc lewat API 9router
+  // 3. Tunnel abc lewat API 9router (dicoba sampai 3 kali)
   const api = require(KLIEN_9ROUTER);
-  let st = (await api.getTunnelStatus())?.data?.tunnel || {};
-  const publikAwal = await cekPublik();
-  if (st.running && publikAwal === 401) {
-    log(`Tunnel sudah tersambung: ${st.publicUrl}`);
-  } else {
-    log(`Tunnel putus (running=${Boolean(st.running)}, status publik ${publikAwal || "tidak terjangkau"}). Menyalakan ulang...`);
-    await api.disableTunnel().catch(() => {});
-    await tidur(2000);
-    const r = await api.enableTunnel();
-    if (!r?.success) log(`Gagal menyalakan tunnel: ${JSON.stringify(r?.error || r).slice(0, 200)}`);
-  }
-
-  // 4. Tunggu sampai bisa dijangkau dari internet
-  for (let i = 0; i < 12; i++) {
-    const s = await cekPublik();
-    if (s === 401 || s === 200) {
-      st = (await api.getTunnelStatus())?.data?.tunnel || {};
+  const status = async () => ((await api.getTunnelStatus().catch(() => null))?.data?.tunnel) || {};
+  for (let percobaan = 1; percobaan <= 3; percobaan++) {
+    const st = await status();
+    const publik = await cekPublik();
+    if (publik === 401 || publik === 200) {
       log(`BERES. Tunnel tersambung di ${st.publicUrl || "https://rac8slv.abc-tunnel.us"}. Chatbot FasTanggap bisa pakai deepseek lagi.`);
-      process.exit(0);
+      keluar(0);
     }
-    await tidur(5000);
+    log(`Percobaan ${percobaan}/3: tunnel putus (running=${Boolean(st.running)}, status publik ${publik || "tidak terjangkau"}). Menyalakan ulang...`);
+    await api.disableTunnel().catch(() => {});
+    await tidur(3000);
+    // enableTunnel sering kena "Request timeout" padahal tetap jalan di belakang, jadi hasilnya cukup dicek lewat status publik.
+    await api.enableTunnel().catch(() => {});
+    for (let i = 0; i < 18; i++) {
+      await tidur(5000);
+      const s = await cekPublik();
+      if (s === 401 || s === 200) break;
+      if (i % 3 === 2) log(`  menunggu tunnel... (${(i + 1) * 5} detik)`);
+    }
   }
-  log("Tunnel belum bisa dijangkau setelah 60 detik. Coba jalankan skrip ini sekali lagi, atau buka dashboard 9router -> Settings -> Tunnel.");
-  process.exit(1);
+  const akhir = await cekPublik();
+  if (akhir === 401 || akhir === 200) {
+    log("BERES. Tunnel tersambung di https://rac8slv.abc-tunnel.us.");
+    keluar(0);
+  }
+  log("GAGAL: tunnel belum tersambung setelah 3 kali coba.");
+  log("Coba: klik kanan ikon 9router di tray -> buka dashboard -> Settings -> matikan lalu nyalakan Tunnel.");
+  log("Kalau masih gagal, tutup 9router dari tray, buka lagi, lalu jalankan skrip ini sekali lagi.");
+  keluar(1);
 })().catch((e) => {
+  if (e instanceof Selesai) return;
   log(`Galat: ${e.message}`);
-  process.exit(1);
+  process.exitCode = 1;
 });

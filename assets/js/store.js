@@ -110,6 +110,8 @@ async function muatSesi() {
     peran: (profil && profil.role) || "siswa",
     kelas: (profil && profil.class_name) || "",
     peringatan: (profil && profil.warning_count) || 0,
+    // Akun yang dibuat lewat halaman Daftar (cuma NIS) belum punya kata sandi.
+    perluSandi: Boolean(user.user_metadata && user.user_metadata.perlu_sandi),
   };
 }
 
@@ -386,7 +388,10 @@ const Store = {
 
   /* --- akun --- */
   async masuk(email, sandi) {
-    const { error } = await sb.auth.signInWithPassword({ email: String(email).trim(), password: sandi });
+    // Siswa boleh mengetik NIS saja.
+    let akun = String(email).trim();
+    if (/^[0-9]+$/.test(akun)) akun += "@student.smktelkom-pwt.sch.id";
+    const { error } = await sb.auth.signInWithPassword({ email: akun, password: sandi });
     if (error) return { ok: false, pesan: "Email atau kata sandi tidak cocok." };
     await muatSesi();
     if (sesi && sesi.peran !== "petugas" && !emailSiswaValid(sesi.email)) {
@@ -420,6 +425,36 @@ const Store = {
       return { ok: false, pesan: "Link masuk gagal dikirim. Coba lagi." };
     }
     return { ok: true, email: bersih };
+  },
+  // Daftar cukup dengan NIS: link dikirim ke NIS@student..., kata sandi diatur setelah link dibuka.
+  async daftarNis(nis) {
+    const bersih = String(nis || "").trim();
+    if (!/^[0-9]{5,15}$/.test(bersih)) return { ok: false, pesan: "NIS harus berupa angka." };
+    const email = `${bersih}@student.smktelkom-pwt.sch.id`;
+    const { error } = await sb.auth.signInWithOtp({
+      email,
+      options: {
+        shouldCreateUser: true,
+        emailRedirectTo: location.origin + location.pathname,
+        data: { full_name: bersih, perlu_sandi: true },
+      },
+    });
+    if (error) {
+      const m = error.message || "";
+      if (/rate limit|too many|seconds/i.test(m)) return { ok: false, pesan: "Terlalu sering meminta link. Tunggu sebentar lalu coba lagi." };
+      if (/database error/i.test(m)) return { ok: false, pesan: PESAN_EMAIL_SISWA };
+      return { ok: false, pesan: "Link gagal dikirim. Coba lagi." };
+    }
+    return { ok: true, email };
+  },
+  async aturSandi(sandi) {
+    const { error } = await sb.auth.updateUser({ password: sandi, data: { perlu_sandi: false } });
+    if (error) {
+      const m = error.message || "";
+      return { ok: false, pesan: /different|same/i.test(m) ? "Kata sandi harus beda dari yang lama." : `Gagal menyimpan kata sandi: ${m}` };
+    }
+    await muatSesi();
+    return { ok: true, pengguna: sesi };
   },
   async daftar({ nama, kelas, email, sandi }) {
     if (!emailSiswaValid(email)) return { ok: false, pesan: PESAN_EMAIL_SISWA };

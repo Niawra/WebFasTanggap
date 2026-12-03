@@ -80,6 +80,7 @@ fun Aplikasi(vm: AppViewModel) {
             targetState = when {
                 vm.memuat -> 0
                 vm.sesi == null -> 1
+                vm.sesi?.perluSandi == true -> 3
                 else -> 2
             },
             transitionSpec = { (fadeIn(tween(400)) + scaleIn(initialScale = 0.96f)) togetherWith fadeOut(tween(250)) },
@@ -95,6 +96,7 @@ fun Aplikasi(vm: AppViewModel) {
                     if (daftar) DaftarLayar(vm, keMasuk = { daftar = false })
                     else MasukLayar(vm, keDaftar = { daftar = true })
                 }
+                3 -> AturSandiLayar(vm)
                 else -> Rangka(vm)
             }
         }

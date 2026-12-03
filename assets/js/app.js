@@ -190,7 +190,7 @@ function ikon(nama, kelas) {
 /* ---------- Halaman: beranda -------------------------------------------- */
 
 const FAQ = [
-  ["Siapa saja yang bisa membuat laporan?", "Semua siswa yang punya akun FasTanggap. Kalau belum punya, kamu bisa mendaftar sendiri lewat halaman Daftar dengan nama dan kelasmu."],
+  ["Siapa saja yang bisa membuat laporan?", "Semua siswa yang punya akun FasTanggap. Kalau belum punya, kamu bisa mendaftar sendiri lewat halaman Daftar cukup dengan NIS."],
   ["Apakah foto wajib dilampirkan?", "Tidak. Foto membantu petugas memahami kerusakan lebih cepat, tetapi laporan tetap bisa dikirim tanpa foto. Foto otomatis diperkecil sebelum disimpan."],
   ["Bagaimana cara mengetahui laporanku sudah ditangani?", "Setiap laporan mendapat nomor seperti FT-2611-001. Masukkan nomor itu di halaman Lacak laporan, atau buka menu Laporan saya setelah masuk."],
   ["Kenapa laporanku ditolak?", "Petugas menolak laporan yang tidak sesuai dengan kondisi di lokasi atau sudah tercatat di laporan lain. Alasan penolakan selalu tertulis di riwayat laporan."],
@@ -857,6 +857,7 @@ function pasangTombolSekolah({ email, nama, kotak }) {
       elKotak.classList.toggle("kotak-sukses", Boolean(sukses));
       elKotak.hidden = false;
     };
+    if (/^[0-9]+$/.test(elEmail.value.trim())) elEmail.value = elEmail.value.trim() + "@student.smktelkom-pwt.sch.id";
     if (!Store.emailSiswaValid(elEmail.value)) {
       elEmail.setAttribute("aria-invalid", "true");
       elEmail.focus();
@@ -874,118 +875,143 @@ function pasangTombolSekolah({ email, nama, kotak }) {
   });
 }
 
-function halamanDaftar() {
-  if (Store.sesi()) {
-    location.hash = "#/laporan";
-    return;
-  }
-  akar.innerHTML = `
+function kerangkaAuth(judulSisi, isiSisi, form) {
+  return `
     <section class="auth">
       <div class="auth__kartu">
         <aside class="auth__sisi">
           <div class="auth__logo"><span><img src="figure/logo.png" alt="" /></span>FasTanggap</div>
-          <h2>Buat akun siswa dalam satu menit.</h2>
-          <p>Dengan akun, semua laporanmu tersimpan di satu tempat dan petugas bisa menghubungimu bila perlu.</p>
+          <h2>${judulSisi}</h2>
+          <p>${isiSisi}</p>
           <ul class="auth__poin">
             <li>Semua laporanmu tersimpan rapi.</li>
             <li>Baca catatan tindak lanjut dari petugas.</li>
             <li>Ngobrol langsung dengan petugas di tiap laporan.</li>
           </ul>
         </aside>
-        <form class="auth__form formulir" id="formDaftar" novalidate>
-          <div>
-            <h1>Daftar akun siswa</h1>
-            <p class="auth__sub">Paling cepat lewat link ke email sekolahmu. Akun petugas dibuat oleh sekolah.</p>
-          </div>
-          ${tombolSekolah()}
-          <div class="medan__baris">
-            <div class="medan">
-              <label for="dNama">Nama lengkap</label>
-              <input type="text" id="dNama" autocomplete="name" maxlength="60" placeholder="Nama sesuai absen" />
-              <p class="medan__galat" id="gNama" role="alert"></p>
-            </div>
-            <div class="medan">
-              <label for="dKelas">Kelas</label>
-              <input type="text" id="dKelas" placeholder="XI PPLG 4" maxlength="20" />
-              <p class="medan__galat" id="gKelas" role="alert"></p>
-            </div>
-          </div>
-          <div class="medan">
-            <label for="dPengguna">Email</label>
-            <input type="email" id="dPengguna" autocomplete="email" maxlength="80" placeholder="NIS@student.smktelkom-pwt.sch.id" />
-            <p class="medan__galat" id="gPengguna" role="alert"></p>
-          </div>
-          <div class="medan__baris">
-            <div class="medan">
-              <label for="dSandi">Kata sandi</label>
-              <div class="auth__sandi">
-                <input type="password" id="dSandi" autocomplete="new-password" placeholder="Min. 6 karakter" />
-                <button class="auth__lihat" type="button" data-lihat="dSandi" aria-label="Tampilkan kata sandi">Lihat</button>
-              </div>
-              <p class="medan__galat" id="gSandi" role="alert"></p>
-            </div>
-            <div class="medan">
-              <label for="dUlang">Ulangi kata sandi</label>
-              <div class="auth__sandi">
-                <input type="password" id="dUlang" autocomplete="new-password" placeholder="Ketik ulang" />
-                <button class="auth__lihat" type="button" data-lihat="dUlang" aria-label="Tampilkan kata sandi">Lihat</button>
-              </div>
-              <p class="medan__galat" id="gUlang" role="alert"></p>
-            </div>
-          </div>
-          <p class="galat-kotak" id="gDaftar" role="alert" hidden></p>
-          <button class="tombol tombol--utama auth__kirim" type="submit">Buat akun</button>
-          <p class="auth__ganti">Sudah punya akun? <a href="#/masuk">Masuk</a></p>
-        </form>
+        ${form}
       </div>
     </section>`;
+}
 
-  pasangLihatSandi();
-  pasangTombolSekolah({ email: "#dPengguna", nama: "#dNama", kotak: "#gDaftar" });
+// Daftar cukup isi NIS. Link dikirim ke NIS@student.smktelkom-pwt.sch.id, kata sandi dibuat setelah link dibuka.
+function halamanDaftar() {
+  if (Store.sesi()) {
+    location.hash = Store.sesi().perluSandi ? "#/atur-sandi" : "#/laporan";
+    return;
+  }
+  akar.innerHTML = kerangkaAuth(
+    "Buat akun siswa cukup pakai NIS.",
+    "Kami kirim link ke email sekolahmu. Setelah link dibuka, kamu tinggal membuat kata sandi.",
+    `<form class="auth__form formulir" id="formDaftar" novalidate>
+          <div>
+            <h1>Daftar akun siswa</h1>
+            <p class="auth__sub">Isi NIS kamu. Link dikirim ke <b>NIS@student.smktelkom-pwt.sch.id</b>. Akun petugas dibuat oleh sekolah.</p>
+          </div>
+          <div class="medan">
+            <label for="dNis">NIS</label>
+            <input type="text" id="dNis" inputmode="numeric" autocomplete="username" maxlength="15" placeholder="Contoh: 541251106" />
+            <p class="medan__galat" id="gNis" role="alert"></p>
+          </div>
+          <p class="galat-kotak" id="gDaftar" role="alert" hidden></p>
+          <button class="tombol tombol--utama auth__kirim" type="submit">Kirim link ke email sekolah</button>
+          <p class="auth__ganti">Sudah punya akun? <a href="#/masuk">Masuk</a></p>
+        </form>`
+  );
 
+  const input = document.querySelector("#dNis");
+  input.addEventListener("input", () => (input.value = input.value.replace(/\D/g, "")));
   document.querySelector("#formDaftar").addEventListener("submit", async (e) => {
     e.preventDefault();
-    const nilai = (id) => document.querySelector(id).value;
-    const galat = {};
-    if (nilai("#dNama").trim().length < 3) galat.gNama = "Nama minimal 3 karakter.";
-    if (!nilai("#dKelas").trim()) galat.gKelas = "Kelas belum diisi.";
-    if (!Store.emailSiswaValid(nilai("#dPengguna"))) galat.gPengguna = "Harus gunakan email sekolah (NIS@student.smktelkom-pwt.sch.id).";
-    if (nilai("#dSandi").length < 6) galat.gSandi = "Kata sandi minimal 6 karakter.";
-    if (nilai("#dUlang") !== nilai("#dSandi")) galat.gUlang = "Kata sandi tidak sama.";
-
-    const peta = { gNama: "#dNama", gKelas: "#dKelas", gPengguna: "#dPengguna", gSandi: "#dSandi", gUlang: "#dUlang" };
-    Object.entries(peta).forEach(([g, input]) => {
-      const el = document.querySelector(`#${g}`);
-      el.textContent = galat[g] || "";
-      el.classList.toggle("tampil", Boolean(galat[g]));
-      if (galat[g]) document.querySelector(input).setAttribute("aria-invalid", "true");
-      else document.querySelector(input).removeAttribute("aria-invalid");
-    });
-    const pertama = Object.keys(peta).find((g) => galat[g]);
-    if (pertama) {
-      document.querySelector(peta[pertama]).focus();
+    const gNis = document.querySelector("#gNis");
+    const kotak = document.querySelector("#gDaftar");
+    const nis = input.value.trim();
+    const salah = /^[0-9]{5,15}$/.test(nis) ? "" : "NIS harus berupa angka.";
+    gNis.textContent = salah;
+    gNis.classList.toggle("tampil", Boolean(salah));
+    if (salah) {
+      input.setAttribute("aria-invalid", "true");
+      input.focus();
       return;
     }
+    input.removeAttribute("aria-invalid");
+    const tombol = document.querySelector("#formDaftar button[type=submit]");
+    tombol.disabled = true;
+    tombol.textContent = "Mengirim link...";
+    const hasil = await Store.daftarNis(nis);
+    tombol.disabled = false;
+    tombol.textContent = "Kirim link ke email sekolah";
+    kotak.textContent = hasil.ok ? `Link sudah dikirim ke ${hasil.email}. Buka email sekolahmu, klik linknya, lalu buat kata sandi.` : hasil.pesan;
+    kotak.classList.toggle("kotak-sukses", hasil.ok);
+    kotak.hidden = false;
+  });
+}
 
-    const tombolDaftar = document.querySelector("#formDaftar button[type=submit]");
-    tombolDaftar.disabled = true;
-    tombolDaftar.textContent = "Membuat akun...";
-    const hasil = await Store.daftar({
-      nama: nilai("#dNama"),
-      kelas: nilai("#dKelas"),
-      email: nilai("#dPengguna"),
-      sandi: nilai("#dSandi"),
+// Dibuka otomatis setelah link pendaftaran diklik: buat kata sandi akun.
+function halamanAturSandi() {
+  const s = Store.sesi();
+  if (!s) {
+    location.hash = "#/daftar";
+    return;
+  }
+  akar.innerHTML = kerangkaAuth(
+    "Satu langkah lagi.",
+    `Email ${esc(s.email)} sudah terverifikasi. Buat kata sandi supaya nanti bisa masuk dengan NIS dan kata sandi.`,
+    `<form class="auth__form formulir" id="formSandi" novalidate>
+          <div>
+            <h1>Buat kata sandi</h1>
+            <p class="auth__sub">Akun: <b>${esc(s.email)}</b></p>
+          </div>
+          <div class="medan">
+            <label for="sSandi">Kata sandi</label>
+            <div class="auth__sandi">
+              <input type="password" id="sSandi" autocomplete="new-password" placeholder="Min. 6 karakter" />
+              <button class="auth__lihat" type="button" data-lihat="sSandi" aria-label="Tampilkan kata sandi">Lihat</button>
+            </div>
+            <p class="medan__galat" id="gSSandi" role="alert"></p>
+          </div>
+          <div class="medan">
+            <label for="sUlang">Ulangi kata sandi</label>
+            <div class="auth__sandi">
+              <input type="password" id="sUlang" autocomplete="new-password" placeholder="Ketik ulang" />
+              <button class="auth__lihat" type="button" data-lihat="sUlang" aria-label="Tampilkan kata sandi">Lihat</button>
+            </div>
+            <p class="medan__galat" id="gSUlang" role="alert"></p>
+          </div>
+          <p class="galat-kotak" id="gSandiKotak" role="alert" hidden></p>
+          <button class="tombol tombol--utama auth__kirim" type="submit">Simpan kata sandi</button>
+        </form>`
+  );
+  pasangLihatSandi();
+
+  document.querySelector("#formSandi").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const sandi = document.querySelector("#sSandi").value;
+    const ulang = document.querySelector("#sUlang").value;
+    const galat = {
+      gSSandi: sandi.length < 6 ? "Kata sandi minimal 6 karakter." : "",
+      gSUlang: ulang !== sandi ? "Kata sandi tidak sama." : "",
+    };
+    Object.entries(galat).forEach(([id, teks]) => {
+      const el = document.querySelector(`#${id}`);
+      el.textContent = teks;
+      el.classList.toggle("tampil", Boolean(teks));
     });
-    tombolDaftar.disabled = false;
-    tombolDaftar.textContent = "Buat akun";
+    if (galat.gSSandi || galat.gSUlang) return;
+    const tombol = document.querySelector("#formSandi button[type=submit]");
+    tombol.disabled = true;
+    tombol.textContent = "Menyimpan...";
+    const hasil = await Store.aturSandi(sandi);
+    tombol.disabled = false;
+    tombol.textContent = "Simpan kata sandi";
     if (!hasil.ok) {
-      const kotak = document.querySelector("#gDaftar");
+      const kotak = document.querySelector("#gSandiKotak");
       kotak.textContent = hasil.pesan;
       kotak.hidden = false;
       return;
     }
     gambarAksi();
-    toast(`Akun dibuat. Selamat datang, ${hasil.pengguna.nama}.`);
+    toast("Kata sandi disimpan. Akunmu siap dipakai.");
     location.hash = "#/lapor";
   });
 }
@@ -1161,8 +1187,8 @@ function halamanMasuk() {
           </div>
           ${tombolSekolah()}
           <div class="medan">
-            <label for="namaPengguna">Email</label>
-            <input type="email" id="namaPengguna" name="namaPengguna" autocomplete="email" placeholder="NIS@student.smktelkom-pwt.sch.id" />
+            <label for="namaPengguna">NIS atau email</label>
+            <input type="text" id="namaPengguna" name="namaPengguna" autocomplete="username" placeholder="NIS atau email petugas" />
             <p class="medan__galat" id="galatNama" role="alert"></p>
           </div>
           <div class="medan">
@@ -1201,7 +1227,7 @@ function halamanMasuk() {
 
     if (!u.value.trim() || !s.value) {
       if (!u.value.trim()) {
-        document.querySelector("#galatNama").textContent = "Email belum diisi.";
+        document.querySelector("#galatNama").textContent = "NIS atau email belum diisi.";
         document.querySelector("#galatNama").classList.add("tampil");
         u.setAttribute("aria-invalid", "true");
         u.focus();
@@ -2270,6 +2296,7 @@ const judulHalaman = {
   "/lacak": "Lacak laporan · FasTanggap",
   "/masuk": "Masuk · FasTanggap",
   "/daftar": "Daftar akun · FasTanggap",
+  "/atur-sandi": "Buat kata sandi · FasTanggap",
   "/lapor": "Buat laporan · FasTanggap",
   "/laporan": "Laporan saya · FasTanggap",
   "/petugas": "Dasbor petugas · FasTanggap",
@@ -2288,6 +2315,12 @@ async function gambarRute() {
   gambarAksi();
   const bagian = jalur.split("/").filter(Boolean);
   const parameter = new URLSearchParams(kueri || "");
+  // Akun baru dari halaman Daftar wajib membuat kata sandi dulu.
+  const sesiKini = Store.sesi();
+  if (sesiKini && sesiKini.perluSandi && jalur !== "/atur-sandi") {
+    location.hash = "#/atur-sandi";
+    return;
+  }
 
   if (bagian[0] === "laporan" && bagian[1]) {
     halamanDetail(decodeURIComponent(bagian[1]), parameter.get("baru") === "1");
@@ -2302,6 +2335,9 @@ async function gambarRute() {
       break;
     case "/daftar":
       halamanDaftar();
+      break;
+    case "/atur-sandi":
+      halamanAturSandi();
       break;
     case "/lacak":
       halamanLacak();
@@ -2374,7 +2410,7 @@ Store.siapkan()
     const g = Store.hasilLink;
     if (g && g.ok) {
       Store.hasilLink = null;
-      location.hash = g.pengguna.peran === "petugas" ? "#/petugas" : "#/laporan";
+      location.hash = g.pengguna.perluSandi ? "#/atur-sandi" : g.pengguna.peran === "petugas" ? "#/petugas" : "#/laporan";
       setTimeout(() => toast(`Selamat datang, ${g.pengguna.nama}.`), 1400);
     } else if (g && !g.ok && location.hash !== "#/masuk") {
       location.hash = "#/masuk";

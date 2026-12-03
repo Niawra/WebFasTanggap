@@ -4,6 +4,7 @@ import id.fastanggap.app.BuildConfig
 import io.github.jan.supabase.auth.Auth
 import io.github.jan.supabase.auth.auth
 import io.github.jan.supabase.auth.providers.builtin.Email
+import io.github.jan.supabase.auth.providers.builtin.OTP
 import io.github.jan.supabase.createSupabaseClient
 import io.github.jan.supabase.postgrest.Postgrest
 import io.github.jan.supabase.postgrest.from
@@ -37,6 +38,9 @@ object Repo {
             // Bawaan library: perpanjangan token berhenti saat aplikasi ke latar belakang, sehingga
             // setelah token habis (±1 jam) pemantau notifikasi gagal sampai aplikasi dibuka lagi.
             enableLifecycleCallbacks = false
+            // Link pendaftaran di email membuka aplikasi lewat fastanggap://login.
+            scheme = "fastanggap"
+            host = "login"
         }
         install(Postgrest)
         install(Storage)
@@ -68,12 +72,35 @@ object Repo {
             kelas = profil?.kelas.orEmpty(),
             telepon = profil?.phone.orEmpty(),
             peringatan = profil?.peringatan ?: 0,
+            perluSandi = (user.userMetadata?.get("perlu_sandi") as? JsonPrimitive)?.content == "true",
         )
     }
 
+    /** Daftar cukup dengan NIS: link dikirim ke email sekolah, kata sandi dibuat setelah link dibuka. */
+    suspend fun kirimLinkDaftar(nis: String) {
+        supabase.auth.signInWith(OTP, redirectUrl = "fastanggap://login") {
+            email = "${nis.trim()}@student.smktelkom-pwt.sch.id"
+            createUser = true
+            data = buildJsonObject {
+                put("full_name", nis.trim())
+                put("perlu_sandi", true)
+            }
+        }
+    }
+
+    suspend fun aturSandi(sandi: String): Sesi? {
+        supabase.auth.updateUser {
+            password = sandi
+            data = buildJsonObject { put("perlu_sandi", false) }
+        }
+        return muatSesi()
+    }
+
     suspend fun masuk(email: String, sandi: String): Sesi? {
+        // Siswa boleh mengetik NIS saja.
+        val akun = email.trim().let { if (it.all(Char::isDigit)) "$it@student.smktelkom-pwt.sch.id" else it }
         supabase.auth.signInWith(Email) {
-            this.email = email.trim()
+            this.email = akun
             password = sandi
         }
         return muatSesi()

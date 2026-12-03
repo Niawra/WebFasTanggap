@@ -93,6 +93,8 @@ data class Sesi(
     val peringatan: Int = 0,
     /** Nama panggilan pilihan siswa; kosong berarti popup perlu ditampilkan. */
     val panggilan: String = "",
+    /** Akun baru dari halaman Daftar (cuma NIS) yang belum membuat kata sandi. */
+    val perluSandi: Boolean = false,
 )
 
 /** Status di database → label dan warna yang dipakai di aplikasi. */

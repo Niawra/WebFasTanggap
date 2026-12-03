@@ -8,7 +8,9 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.tooling.preview.Preview
+import id.fastanggap.app.data.Repo
 import id.fastanggap.app.notif.Notifikasi
+import io.github.jan.supabase.auth.handleDeeplinks
 import id.fastanggap.app.ui.Aplikasi
 import id.fastanggap.app.ui.TemaFasTanggap
 
@@ -18,7 +20,10 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        if (savedInstanceState == null) bacaNotif(intent)
+        if (savedInstanceState == null) {
+            bacaNotif(intent)
+            bacaLink(intent)
+        }
         setContent {
             TemaFasTanggap { Aplikasi(vm) }
         }
@@ -27,6 +32,13 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         bacaNotif(intent)
+        bacaLink(intent)
+    }
+
+    /** Link dari email (fastanggap://login#access_token=...): simpan sesinya lalu muat ulang akun. */
+    private fun bacaLink(i: Intent?) {
+        if (i?.data?.scheme != "fastanggap") return
+        Repo.supabase.handleDeeplinks(i) { vm.setelahLink() }
     }
 
     /** Notifikasi diketuk: buka laporan terkait. */

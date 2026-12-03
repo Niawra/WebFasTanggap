@@ -159,7 +159,7 @@ fun MasukLayar(vm: AppViewModel, keDaftar: () -> Unit = {}) {
                         style = MaterialTheme.typography.bodyMedium,
                     )
                     Spacer(Modifier.height(2.dp))
-                    Isian(email, { email = it; galat = null }, "NIS@student.smktelkom-pwt.sch.id", Icons.Rounded.Mail, KeyboardType.Email)
+                    Isian(email, { email = it; galat = null }, "NIS atau email", Icons.Rounded.Mail, KeyboardType.Email)
                     Isian(sandi, { sandi = it; galat = null }, "Kata sandi", Icons.Rounded.Lock, KeyboardType.Password, rahasia = true)
                     AnimatedVisibility(galat != null, enter = expandVertically() + fadeIn()) {
                         Text(galat.orEmpty(), color = Warna.Merah, style = MaterialTheme.typography.bodyMedium)
@@ -174,7 +174,7 @@ fun MasukLayar(vm: AppViewModel, keDaftar: () -> Unit = {}) {
                             }
                         },
                         modifier = Modifier.fillMaxWidth(),
-                        aktif = email.contains("@") && sandi.length >= 6,
+                        aktif = email.isNotBlank() && sandi.length >= 6,
                         sibuk = sibuk,
                     )
                     TautanBawah("Belum punya akun? ", "Daftar", keDaftar)
@@ -218,12 +218,111 @@ private fun TautanBawah(teks: String, tautan: String, ketuk: () -> Unit) {
     }
 }
 
-/** Layar daftar akun siswa baru. */
+/** Kepala merah layar daftar / buat kata sandi. */
+@Composable
+private fun KepalaAuth(judul: String, sub: String, kembali: (() -> Unit)?) {
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(bottomStart = 40.dp, bottomEnd = 40.dp))
+            .background(Warna.Merah)
+            .statusBarsPadding()
+            .padding(horizontal = 26.dp)
+            .padding(top = 16.dp, bottom = 60.dp),
+    ) {
+        Box(
+            Modifier
+                .align(Alignment.TopEnd)
+                .offset(x = 40.dp, y = (-10).dp)
+                .size(150.dp)
+                .border(24.dp, Color.White.copy(alpha = 0.12f), CircleShape),
+        )
+        Column {
+            if (kembali != null) {
+                Box(
+                    Modifier.size(40.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.18f)).clickable(onClick = kembali),
+                    contentAlignment = Alignment.Center,
+                ) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Kembali", tint = Color.White) }
+            } else Spacer(Modifier.height(40.dp))
+            Spacer(Modifier.height(28.dp))
+            Text(
+                judul,
+                color = Color.White,
+                fontSize = 30.sp,
+                lineHeight = 35.sp,
+                softWrap = false,
+                modifier = Modifier.fillMaxWidth(),
+                fontWeight = FontWeight.Bold,
+                letterSpacing = (-0.8).sp,
+            )
+            Spacer(Modifier.height(10.dp))
+            Text(sub, color = Color.White.copy(alpha = 0.78f), fontSize = 14.sp)
+        }
+    }
+}
+
+/** Layar daftar akun siswa: cukup NIS, link dikirim ke email sekolah. */
 @Composable
 fun DaftarLayar(vm: AppViewModel, keMasuk: () -> Unit = {}) {
-    var nama by remember { mutableStateOf("") }
-    var kelas by remember { mutableStateOf("") }
-    var email by remember { mutableStateOf("") }
+    var nis by remember { mutableStateOf("") }
+    var galat by remember { mutableStateOf<String?>(null) }
+    var terkirim by remember { mutableStateOf<String?>(null) }
+    var sibuk by remember { mutableStateOf(false) }
+    val lingkup = rememberCoroutineScope()
+
+    Column(
+        Modifier
+            .fillMaxSize()
+            .background(Warna.Latar)
+            .verticalScroll(rememberScrollState())
+            .imePadding(),
+    ) {
+        KepalaAuth("Buat akun\nFasTanggap", "Cukup isi NIS. Link dikirim ke email sekolahmu.", keMasuk)
+        Column(Modifier.offset(y = (-34).dp).padding(horizontal = 18.dp)) {
+            Kartu(padding = androidx.compose.foundation.layout.PaddingValues(20.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text("Daftar", style = MaterialTheme.typography.headlineSmall)
+                    Text(
+                        "Link dikirim ke NIS@student.smktelkom-pwt.sch.id. Buka linknya di HP ini, lalu buat kata sandi.",
+                        color = Warna.TintaLembut,
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                    Isian(nis, { nis = it.filter(Char::isDigit).take(15); galat = null; terkirim = null }, "NIS (mis. 541251106)", Icons.Rounded.Person, KeyboardType.Number)
+                    AnimatedVisibility(galat != null, enter = expandVertically() + fadeIn()) {
+                        Text(galat.orEmpty(), color = Warna.Merah, style = MaterialTheme.typography.bodyMedium)
+                    }
+                    AnimatedVisibility(terkirim != null, enter = expandVertically() + fadeIn()) {
+                        Text(
+                            "Link sudah dikirim ke ${terkirim.orEmpty()}. Buka email sekolahmu lalu ketuk linknya.",
+                            color = Warna.Tinta,
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                    }
+                    TombolUtama(
+                        if (terkirim != null) "Kirim ulang link" else "Kirim link ke email",
+                        onClick = {
+                            sibuk = true
+                            lingkup.launch {
+                                galat = vm.daftarNis(nis)
+                                terkirim = if (galat == null) "${nis.trim()}@student.smktelkom-pwt.sch.id" else null
+                                sibuk = false
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                        aktif = nis.length >= 5,
+                        sibuk = sibuk,
+                    )
+                    TautanBawah("Sudah punya akun? ", "Masuk", keMasuk)
+                }
+            }
+            Spacer(Modifier.navigationBarsPadding().height(24.dp))
+        }
+    }
+}
+
+/** Muncul setelah link pendaftaran dibuka: buat kata sandi akun. */
+@Composable
+fun AturSandiLayar(vm: AppViewModel) {
     var sandi by remember { mutableStateOf("") }
     var ulang by remember { mutableStateOf("") }
     var galat by remember { mutableStateOf<String?>(null) }
@@ -238,72 +337,36 @@ fun DaftarLayar(vm: AppViewModel, keMasuk: () -> Unit = {}) {
             .verticalScroll(rememberScrollState())
             .imePadding(),
     ) {
-        Box(
-            Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(bottomStart = 40.dp, bottomEnd = 40.dp))
-                .background(Warna.Merah)
-                .statusBarsPadding()
-                .padding(horizontal = 26.dp)
-                .padding(top = 16.dp, bottom = 60.dp),
-        ) {
-            Box(
-                Modifier
-                    .align(Alignment.TopEnd)
-                    .offset(x = 40.dp, y = (-10).dp)
-                    .size(150.dp)
-                    .border(24.dp, Color.White.copy(alpha = 0.12f), CircleShape),
-            )
-            Column {
-                Box(
-                    Modifier.size(40.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.18f)).clickable(onClick = keMasuk),
-                    contentAlignment = Alignment.Center,
-                ) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Kembali", tint = Color.White) }
-                Spacer(Modifier.height(28.dp))
-                Text(
-                    "Buat akun\nFasTanggap",
-                    color = Color.White,
-                    fontSize = 30.sp,
-                    lineHeight = 35.sp,
-                    softWrap = false,
-                    modifier = Modifier.fillMaxWidth(),
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = (-0.8).sp,
-                )
-                Spacer(Modifier.height(10.dp))
-                Text("Khusus siswa SMK Telkom Purwokerto · email @student.smktelkom-pwt.sch.id", color = Color.White.copy(alpha = 0.78f), fontSize = 14.sp)
-            }
-        }
-
+        KepalaAuth("Buat\nkata sandi", vm.sesi?.email.orEmpty(), null)
         Column(Modifier.offset(y = (-34).dp).padding(horizontal = 18.dp)) {
             Kartu(padding = androidx.compose.foundation.layout.PaddingValues(20.dp)) {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text("Daftar", style = MaterialTheme.typography.headlineSmall)
-                    Isian(nama, { nama = it; galat = null }, "Nama lengkap", Icons.Rounded.Person)
-                    Isian(kelas, { kelas = it; galat = null }, "Kelas (mis. XI PPLG 4)", Icons.Rounded.School)
-                    Isian(email, { email = it; galat = null }, "NIS@student.smktelkom-pwt.sch.id", Icons.Rounded.Mail, KeyboardType.Email)
+                    Text("Satu langkah lagi", style = MaterialTheme.typography.headlineSmall)
+                    Text(
+                        "Email sudah terverifikasi. Nanti kamu masuk pakai NIS dan kata sandi ini.",
+                        color = Warna.TintaLembut,
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
                     Isian(sandi, { sandi = it; galat = null }, "Kata sandi (min. 6 karakter)", Icons.Rounded.Lock, KeyboardType.Password, rahasia = true)
                     Isian(ulang, { ulang = it; galat = null }, "Ulangi kata sandi", Icons.Rounded.Lock, KeyboardType.Password, rahasia = true)
-                    val pesan = galat
-                        ?: if (email.contains("@") && !id.fastanggap.app.data.Repo.emailSiswaValid(email)) id.fastanggap.app.data.Repo.PESAN_EMAIL_SISWA
-                        else if (ulang.isNotEmpty() && !cocok) "Kata sandi belum sama." else null
+                    val pesan = galat ?: if (ulang.isNotEmpty() && !cocok) "Kata sandi belum sama." else null
                     AnimatedVisibility(pesan != null, enter = expandVertically() + fadeIn()) {
                         Text(pesan.orEmpty(), color = Warna.Merah, style = MaterialTheme.typography.bodyMedium)
                     }
                     TombolUtama(
-                        "Daftar",
+                        "Simpan kata sandi",
                         onClick = {
                             sibuk = true
                             lingkup.launch {
-                                galat = vm.daftar(nama, kelas, email, sandi)
+                                galat = vm.aturSandi(sandi)
                                 sibuk = false
                             }
                         },
                         modifier = Modifier.fillMaxWidth(),
-                        aktif = nama.isNotBlank() && kelas.isNotBlank() && email.contains("@") && sandi.length >= 6 && cocok,
+                        aktif = sandi.length >= 6 && cocok,
                         sibuk = sibuk,
                     )
-                    TautanBawah("Sudah punya akun? ", "Masuk", keMasuk)
+                    TautanBawah("Bukan akunmu? ", "Keluar") { vm.keluar() }
                 }
             }
             Spacer(Modifier.navigationBarsPadding().height(24.dp))

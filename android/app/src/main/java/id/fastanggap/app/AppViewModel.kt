@@ -60,7 +60,7 @@ class AppViewModel private constructor(contoh: Boolean) : ViewModel() {
         if (!contoh) {
             viewModelScope.launch {
                 sesi = runCatching { Repo.muatSesi() }.getOrNull()
-                if (sesi != null) mulaiSesi()
+                if (sesi != null && sesi?.perluSandi != true) mulaiSesi()
                 memuat = false
             }
             // Kabar yang datang saat aplikasi sedang dibuka cukup tampil di dalam aplikasi.
@@ -111,6 +111,45 @@ class AppViewModel private constructor(contoh: Boolean) : ViewModel() {
             null
         } catch (e: Exception) {
             "Email atau kata sandi tidak cocok."
+        }
+    }
+
+    /** Setelah link di email dibuka: sesi sudah tersimpan, tinggal dimuat. */
+    fun setelahLink() {
+        viewModelScope.launch {
+            val baru = runCatching { Repo.muatSesi() }.getOrNull() ?: return@launch
+            if (baru.peran != Peran.PETUGAS && !Repo.emailSiswaValid(baru.email)) {
+                runCatching { Repo.keluar() }
+                kabari(Repo.PESAN_EMAIL_SISWA)
+                return@launch
+            }
+            sesi = baru
+            memuat = false
+            if (!baru.perluSandi) mulaiSesi()
+        }
+    }
+
+    /** null = link terkirim; selain itu pesan galat. */
+    suspend fun daftarNis(nis: String): String? {
+        if (!Regex("^[0-9]{5,15}$").matches(nis.trim())) return "NIS harus berupa angka."
+        return try {
+            Repo.kirimLinkDaftar(nis)
+            null
+        } catch (e: Exception) {
+            val m = e.message.orEmpty()
+            if (Regex("rate limit|too many|seconds", RegexOption.IGNORE_CASE).containsMatchIn(m)) "Terlalu sering meminta link. Tunggu sebentar lalu coba lagi."
+            else if (Regex("database error|EMAIL_BUKAN_SEKOLAH", RegexOption.IGNORE_CASE).containsMatchIn(m)) Repo.PESAN_EMAIL_SISWA
+            else "Link gagal dikirim. Periksa koneksi internet."
+        }
+    }
+
+    suspend fun aturSandi(sandi: String): String? {
+        return try {
+            sesi = Repo.aturSandi(sandi)
+            mulaiSesi()
+            null
+        } catch (e: Exception) {
+            "Gagal menyimpan kata sandi. Coba lagi."
         }
     }
 
