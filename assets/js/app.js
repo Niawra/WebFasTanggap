@@ -914,7 +914,13 @@ function halamanDaftar() {
             <p class="medan__galat" id="gNis" role="alert"></p>
           </div>
           <p class="galat-kotak" id="gDaftar" role="alert" hidden></p>
-          <button class="tombol tombol--utama auth__kirim" type="submit">Kirim link ke email sekolah</button>
+          <button class="tombol-sekolah" type="submit">
+            <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
+              <rect x="2.5" y="4.5" width="19" height="15" rx="3" fill="#fce9e7" stroke="#dd3333" stroke-width="1.6"/>
+              <path d="m4 7 8 6 8-6" fill="none" stroke="#dd3333" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+            <span>${TEKS_TOMBOL_SEKOLAH}</span>
+          </button>
           <p class="auth__ganti">Sudah punya akun? <a href="#/masuk">Masuk</a></p>
         </form>`
   );
@@ -937,10 +943,10 @@ function halamanDaftar() {
     input.removeAttribute("aria-invalid");
     const tombol = document.querySelector("#formDaftar button[type=submit]");
     tombol.disabled = true;
-    tombol.textContent = "Mengirim link...";
+    tombol.querySelector("span").textContent = "Mengirim link...";
     const hasil = await Store.daftarNis(nis);
     tombol.disabled = false;
-    tombol.textContent = "Kirim link ke email sekolah";
+    tombol.querySelector("span").textContent = TEKS_TOMBOL_SEKOLAH;
     kotak.textContent = hasil.ok ? `Link sudah dikirim ke ${hasil.email}. Buka email sekolahmu, klik linknya, lalu buat kata sandi.` : hasil.pesan;
     kotak.classList.toggle("kotak-sukses", hasil.ok);
     kotak.hidden = false;
