@@ -21,3 +21,6 @@ window.FASTANGGAP_TANGGAPAI = {
       ? "http://localhost:5001/api/chat"
       : "/api/chat",
 };
+
+// Alamat dasbor admin Laravel. Ganti kalau Laravel sudah di-deploy.
+window.FASTANGGAP_ADMIN_URL = "http://127.0.0.1:8001";
