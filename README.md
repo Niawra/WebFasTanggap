@@ -189,7 +189,6 @@ WebFasTanggap/
 5. **Akun Supabase** dan **API Key AI** (disarankan **Groq API Key** gratis dari [console.groq.com](https://console.groq.com/), atau Gemini / OpenAI API Key).
 6. **Android Studio** (opsional, untuk membuka dan menjalankan proyek di folder `android/`).
 
----
 
 ## Cara Instalasi dan Menjalankan Aplikasi
 
