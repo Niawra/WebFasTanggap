@@ -92,6 +92,11 @@ async function periksaKembaliDariLink() {
     Store.hasilLink = { ok: false, pesan: PESAN_EMAIL_SISWA };
     return;
   }
+  // Masuk lewat link email = pendaftaran: wajib buat kata sandi dulu (berlaku juga untuk akun lama).
+  if (sesi.peran !== "petugas" && !sesi.perluSandi) {
+    await sb.auth.updateUser({ data: { perlu_sandi: true } });
+    sesi.perluSandi = true;
+  }
   Store.hasilLink = { ok: true, pengguna: sesi };
 }
 
@@ -102,7 +107,7 @@ async function muatSesi() {
     sesi = null;
     return;
   }
-  const { data: profil } = await sb.from("profiles").select("id, full_name, role, class_name, warning_count").eq("id", user.id).maybeSingle();
+  const { data: profil } = await sb.from("profiles").select("id, full_name, nickname, role, class_name, warning_count").eq("id", user.id).maybeSingle();
   sesi = {
     id: user.id,
     email: user.email,
@@ -110,6 +115,7 @@ async function muatSesi() {
     peran: (profil && profil.role) || "siswa",
     kelas: (profil && profil.class_name) || "",
     peringatan: (profil && profil.warning_count) || 0,
+    panggilan: ((profil && profil.nickname) || "").trim(),
     // Akun yang dibuat lewat halaman Daftar (cuma NIS) belum punya kata sandi.
     perluSandi: Boolean(user.user_metadata && user.user_metadata.perlu_sandi),
   };
@@ -446,6 +452,13 @@ const Store = {
       return { ok: false, pesan: "Link gagal dikirim. Coba lagi." };
     }
     return { ok: true, email };
+  },
+  async simpanPanggilan(panggilan) {
+    const bersih = String(panggilan || "").trim();
+    const { error } = await sb.from("profiles").update({ nickname: bersih }).eq("id", sesi.id);
+    if (error) return { ok: false, pesan: "Gagal menyimpan nama panggilan. Coba lagi." };
+    await muatSesi();
+    return { ok: true, pengguna: sesi };
   },
   async aturSandi(sandi) {
     const { error } = await sb.auth.updateUser({ password: sandi, data: { perlu_sandi: false } });

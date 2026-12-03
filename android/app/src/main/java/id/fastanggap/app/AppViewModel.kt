@@ -123,9 +123,10 @@ class AppViewModel private constructor(contoh: Boolean) : ViewModel() {
                 kabari(Repo.PESAN_EMAIL_SISWA)
                 return@launch
             }
-            sesi = baru
+            if (baru.peran != Peran.PETUGAS && !baru.perluSandi) runCatching { Repo.tandaiPerluSandi() }
+            sesi = if (baru.peran != Peran.PETUGAS) baru.copy(perluSandi = true) else baru
             memuat = false
-            if (!baru.perluSandi) mulaiSesi()
+            if (sesi?.perluSandi != true) mulaiSesi()
         }
     }
 

@@ -88,6 +88,11 @@ object Repo {
         }
     }
 
+    /** Masuk lewat link email = pendaftaran: tandai wajib buat kata sandi (juga untuk akun lama). */
+    suspend fun tandaiPerluSandi() {
+        supabase.auth.updateUser { data = buildJsonObject { put("perlu_sandi", true) } }
+    }
+
     suspend fun aturSandi(sandi: String): Sesi? {
         supabase.auth.updateUser {
             password = sandi

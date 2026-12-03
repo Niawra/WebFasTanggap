@@ -154,12 +154,12 @@ fun MasukLayar(vm: AppViewModel, keDaftar: () -> Unit = {}) {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text("Masuk", style = MaterialTheme.typography.headlineSmall)
                     Text(
-                        "Pakai akun yang sama dengan website. Siswa dan petugas masuk dari sini.",
+                        "Masuk pakai NIS dan kata sandi, sama seperti di website.",
                         color = Warna.TintaLembut,
                         style = MaterialTheme.typography.bodyMedium,
                     )
                     Spacer(Modifier.height(2.dp))
-                    Isian(email, { email = it; galat = null }, "NIS atau email", Icons.Rounded.Mail, KeyboardType.Email)
+                    Isian(email, { email = it; galat = null }, "NIS", Icons.Rounded.Person, KeyboardType.Text)
                     Isian(sandi, { sandi = it; galat = null }, "Kata sandi", Icons.Rounded.Lock, KeyboardType.Password, rahasia = true)
                     AnimatedVisibility(galat != null, enter = expandVertically() + fadeIn()) {
                         Text(galat.orEmpty(), color = Warna.Merah, style = MaterialTheme.typography.bodyMedium)

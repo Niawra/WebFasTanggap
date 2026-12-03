@@ -1016,8 +1016,54 @@ function halamanAturSandi() {
       kotak.hidden = false;
       return;
     }
+    if (hasil.pengguna.panggilan) {
+      gambarAksi();
+      toast(`Selamat datang, ${hasil.pengguna.panggilan}.`);
+      location.hash = "#/lapor";
+      return;
+    }
+    langkahPanggilan();
+  });
+}
+
+// Langkah setelah kata sandi: tanya nama panggilan, lalu langsung masuk.
+function langkahPanggilan() {
+  const form = document.querySelector("#formSandi");
+  form.outerHTML = `<form class="auth__form formulir" id="formPanggilan" novalidate>
+          <div>
+            <h1>Kami bisa memanggilmu siapa?</h1>
+            <p class="auth__sub">Nama ini dipakai untuk menyapamu di FasTanggap.</p>
+          </div>
+          <div class="medan">
+            <label for="pNama">Nama panggilan</label>
+            <input type="text" id="pNama" maxlength="30" autocomplete="nickname" placeholder="Contoh: Falah" />
+            <p class="medan__galat" id="gPNama" role="alert"></p>
+          </div>
+          <button class="tombol tombol--utama auth__kirim" type="submit">Lanjut</button>
+        </form>`;
+  const input = document.querySelector("#pNama");
+  input.focus();
+  document.querySelector("#formPanggilan").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const galat = document.querySelector("#gPNama");
+    if (!input.value.trim()) {
+      galat.textContent = "Nama panggilan belum diisi.";
+      galat.classList.add("tampil");
+      return;
+    }
+    const tombol = document.querySelector("#formPanggilan button[type=submit]");
+    tombol.disabled = true;
+    tombol.textContent = "Menyimpan...";
+    const hasil = await Store.simpanPanggilan(input.value.slice(0, 30));
+    tombol.disabled = false;
+    tombol.textContent = "Lanjut";
+    if (!hasil.ok) {
+      galat.textContent = hasil.pesan;
+      galat.classList.add("tampil");
+      return;
+    }
     gambarAksi();
-    toast("Kata sandi disimpan. Akunmu siap dipakai.");
+    toast(`Selamat datang, ${hasil.pengguna.panggilan}.`);
     location.hash = "#/lapor";
   });
 }
@@ -1189,12 +1235,11 @@ function halamanMasuk() {
         <form class="auth__form formulir" id="formMasuk" novalidate>
           <div>
             <h1>Masuk</h1>
-            <p class="auth__sub">Selamat datang kembali. Belum punya akun? Lewat tombol email sekolah akan langsung dibuatkan.</p>
+            <p class="auth__sub">Masuk pakai NIS dan kata sandi. Belum punya akun? <a href="#/daftar">Daftar dulu</a>.</p>
           </div>
-          ${tombolSekolah()}
           <div class="medan">
-            <label for="namaPengguna">NIS atau email</label>
-            <input type="text" id="namaPengguna" name="namaPengguna" autocomplete="username" placeholder="NIS atau email petugas" />
+            <label for="namaPengguna">NIS</label>
+            <input type="text" id="namaPengguna" name="namaPengguna" autocomplete="username" placeholder="Contoh: 541251106" />
             <p class="medan__galat" id="galatNama" role="alert"></p>
           </div>
           <div class="medan">
@@ -1214,7 +1259,6 @@ function halamanMasuk() {
     </section>`;
 
   pasangLihatSandi();
-  pasangTombolSekolah({ email: "#namaPengguna", kotak: "#galatMasuk" });
   if (Store.hasilLink && !Store.hasilLink.ok) {
     const kotak = document.querySelector("#galatMasuk");
     kotak.textContent = Store.hasilLink.pesan;
@@ -1233,7 +1277,7 @@ function halamanMasuk() {
 
     if (!u.value.trim() || !s.value) {
       if (!u.value.trim()) {
-        document.querySelector("#galatNama").textContent = "NIS atau email belum diisi.";
+        document.querySelector("#galatNama").textContent = "NIS belum diisi.";
         document.querySelector("#galatNama").classList.add("tampil");
         u.setAttribute("aria-invalid", "true");
         u.focus();
