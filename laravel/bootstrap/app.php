@@ -12,6 +12,8 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware): void {
+        // Di Vercel aplikasi berada di belakang proxy HTTPS.
+        $middleware->trustProxies(at: '*');
         $middleware->alias(['petugas' => \App\Http\Middleware\PastikanPetugas::class]);
         $middleware->redirectGuestsTo('/login');
         $middleware->redirectUsersTo('/dashboard');

@@ -22,5 +22,5 @@ window.FASTANGGAP_TANGGAPAI = {
       : "/api/chat",
 };
 
-// Alamat dasbor admin Laravel. Ganti kalau Laravel sudah di-deploy.
-window.FASTANGGAP_ADMIN_URL = "http://127.0.0.1:8001";
+// Alamat dasbor admin Laravel. Di-deploy sebagai project Vercel terpisah dari folder laravel/.
+window.FASTANGGAP_ADMIN_URL = "https://fastanggap-admin.vercel.app";

@@ -1252,7 +1252,7 @@ function halamanMasuk() {
           </div>
           <p class="galat-kotak" id="galatMasuk" role="alert" hidden></p>
           <button class="tombol tombol--utama auth__kirim" type="submit">Masuk</button>
-          <p class="auth__ganti">Belum punya akun? <a href="#/daftar">Daftar akun siswa</a> · <a href="${esc(window.FASTANGGAP_ADMIN_URL || "http://127.0.0.1:8001")}" target="_blank" rel="noopener">Dasbor admin</a></p>
+          <p class="auth__ganti">Belum punya akun? <a href="#/daftar">Daftar akun siswa</a> · <a href="${esc(window.FASTANGGAP_ADMIN_URL || "https://fastanggap-admin.vercel.app")}" target="_blank" rel="noopener">Dasbor admin</a></p>
           <p class="auth__ganti" style="font-size:13px">Akun petugas dibuat oleh pihak sekolah.</p>
         </form>
       </div>
