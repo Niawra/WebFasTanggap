@@ -1,10 +1,8 @@
 package id.fastanggap.app.ui
 
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -51,7 +49,18 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
+import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
+import dev.chrisbanes.haze.HazeProgressive
 import dev.chrisbanes.haze.HazeState
+import id.fastanggap.app.ui.siswa.RuangBilah
 import dev.chrisbanes.haze.HazeStyle
 import dev.chrisbanes.haze.HazeTint
 import dev.chrisbanes.haze.hazeEffect
@@ -103,6 +112,58 @@ fun Modifier.kaca(state: HazeState, bentuk: RoundedCornerShape = RoundedCornerSh
             bentuk,
         )
 
+/** Kepala layar: Latar tebal di atas, memudar ke bawah bersama blurnya. */
+private val GayaKepala = HazeStyle(
+    backgroundColor = Warna.Latar,
+    tints = listOf(HazeTint(Warna.Latar.copy(alpha = 0.8f))),
+    blurRadius = 24.dp,
+    noiseFactor = 0f,
+)
+
+/**
+ * Blur bertahap di bawah status bar: paling buram di tepi atas, makin ke bawah makin tajam,
+ * jadi daftar yang digulir "menghilang" halus ke balik jam dan baterai, bukan terpotong garis.
+ */
+@Composable
+fun KepalaBuram(state: HazeState, modifier: Modifier = Modifier) {
+    Box(
+        modifier
+            .fillMaxWidth()
+            .hazeEffect(state, GayaKepala) {
+                progressive = HazeProgressive.verticalGradient(startIntensity = 1f, endIntensity = 0f)
+            }
+            .statusBarsPadding()
+            // Berhenti sebelum judul halaman (JudulBesar mulai 12dp di bawah status bar), jadi judul tetap tajam.
+            .height(10.dp),
+    )
+}
+
+/** Ruang daftar: mulai di bawah status bar (isi tetap bisa digulir ke baliknya) dan tidak tertutup bilah kaca. */
+@Composable
+fun ruangDaftar(): PaddingValues =
+    PaddingValues(top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding(), bottom = RuangBilah)
+
+/** Tarik untuk menyegarkan; indikatornya muncul di bawah status bar. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun SegarkanBox(sibuk: Boolean, segarkan: () -> Unit, isi: @Composable BoxScope.() -> Unit) {
+    val state = rememberPullToRefreshState()
+    PullToRefreshBox(
+        isRefreshing = sibuk,
+        onRefresh = segarkan,
+        state = state,
+        indicator = {
+            PullToRefreshDefaults.Indicator(
+                state = state,
+                isRefreshing = sibuk,
+                modifier = Modifier.align(Alignment.TopCenter).statusBarsPadding(),
+                color = Warna.Merah,
+            )
+        },
+        content = isi,
+    )
+}
+
 data class ItemNav(val label: String, val ikon: ImageVector)
 
 /**
@@ -145,8 +206,8 @@ fun BilahKaca(
             Row(Modifier.fillMaxWidth()) {
                 item.forEachIndexed { i, it ->
                     val aktif = i == terpilih
-                    val warna by animateColorAsState(if (aktif) Warna.MerahTua else Warna.TintaLembut, label = "warna")
-                    val skala by animateFloatAsState(if (aktif) 1.08f else 1f, pegas(), label = "skala")
+                    val warna by animasiWarna(if (aktif) Warna.MerahTua else Warna.TintaLembut, tween(220))
+                    val skala by animasiFloat(if (aktif) 1.08f else 1f, pegas())
                     Column(
                         Modifier
                             .width(lebarItem)
@@ -166,11 +227,11 @@ fun BilahKaca(
         if (aksi != null) {
             val sumber = remember { MutableInteractionSource() }
             val ditekan by sumber.collectIsPressedAsState()
-            val skala by animateFloatAsState(if (ditekan) 0.9f else 1f, pegas(), label = "aksi")
+            val skala by animasiFloat(if (ditekan) 0.9f else 1f, pegas())
             Box(
                 Modifier
                     .size(66.dp)
-                    .scale(skala)
+                    .graphicsLayer { scaleX = skala; scaleY = skala }
                     .shadow(20.dp, CircleShape, ambientColor = Warna.Merah, spotColor = Warna.Merah)
                     .clip(CircleShape)
                     .background(Warna.Merah)
@@ -195,7 +256,7 @@ fun Kartu(
 ) {
     val sumber = remember { MutableInteractionSource() }
     val ditekan by sumber.collectIsPressedAsState()
-    val skala by animateFloatAsState(if (ditekan) 0.97f else 1f, pegas(), label = "kartu")
+    val skala by animasiFloat(if (ditekan) 0.97f else 1f, pegas())
     val bentuk = RoundedCornerShape(24.dp)
     Box(
         modifier
@@ -220,12 +281,12 @@ fun TombolUtama(
 ) {
     val sumber = remember { MutableInteractionSource() }
     val ditekan by sumber.collectIsPressedAsState()
-    val skala by animateFloatAsState(if (ditekan) 0.96f else 1f, pegas(), label = "tombol")
-    val latar by animateColorAsState(if (aktif) warna else warna.copy(alpha = 0.35f), label = "latar")
+    val skala by animasiFloat(if (ditekan) 0.96f else 1f, pegas())
+    val latar by animasiWarna(if (aktif) warna else warna.copy(alpha = 0.35f), tween(220))
     Row(
         modifier
             .height(56.dp)
-            .scale(skala)
+            .graphicsLayer { scaleX = skala; scaleY = skala }
             .clip(RoundedCornerShape(50))
             .background(latar)
             .clickable(sumber, indication = null, enabled = aktif && !sibuk, onClick = onClick)
@@ -249,11 +310,11 @@ fun TombolUtama(
 fun TombolSekunder(teks: String, onClick: () -> Unit, modifier: Modifier = Modifier, ikon: ImageVector? = null) {
     val sumber = remember { MutableInteractionSource() }
     val ditekan by sumber.collectIsPressedAsState()
-    val skala by animateFloatAsState(if (ditekan) 0.96f else 1f, pegas(), label = "sekunder")
+    val skala by animasiFloat(if (ditekan) 0.96f else 1f, pegas())
     Row(
         modifier
             .height(52.dp)
-            .scale(skala)
+            .graphicsLayer { scaleX = skala; scaleY = skala }
             .clip(RoundedCornerShape(50))
             .background(Warna.MerahLembut)
             .clickable(sumber, indication = null, onClick = onClick)

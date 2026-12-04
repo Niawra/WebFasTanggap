@@ -7,6 +7,9 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.InternalComposeUiApi
+import androidx.compose.ui.platform.createLifecycleAwareWindowRecomposer
+import id.fastanggap.app.ui.Gerak
 import androidx.compose.ui.tooling.preview.Preview
 import id.fastanggap.app.data.Repo
 import id.fastanggap.app.notif.Notifikasi
@@ -24,7 +27,12 @@ class MainActivity : ComponentActivity() {
             bacaNotif(intent)
             bacaLink(intent)
         }
-        setContent {
+        // Skala animasi kita sendiri dipasang ke recomposer jendela, jadi saklar dan
+        // kecepatan animasi di tab Akun sampai ke setiap animasi Compose.
+        Gerak.mulai(this)
+        @OptIn(InternalComposeUiApi::class)
+        val recomposer = window.decorView.createLifecycleAwareWindowRecomposer(Gerak.skalaDurasi, lifecycle)
+        setContent(parent = recomposer) {
             TemaFasTanggap { Aplikasi(vm) }
         }
     }

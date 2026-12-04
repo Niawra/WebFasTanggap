@@ -40,7 +40,6 @@ import androidx.compose.material.icons.rounded.Chat
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -67,7 +66,12 @@ import id.fastanggap.app.data.Status
 import id.fastanggap.app.ui.AngkaBerhitung
 import id.fastanggap.app.ui.JudulBesar
 import id.fastanggap.app.ui.Kartu
+import id.fastanggap.app.ui.SegarkanBox
+import id.fastanggap.app.ui.ruangDaftar
 import id.fastanggap.app.ui.Kosong
+import id.fastanggap.app.ui.KotakKartu
+import id.fastanggap.app.ui.LocalAsalKartu
+import id.fastanggap.app.ui.ukurKotak
 import id.fastanggap.app.ui.PilStatus
 import id.fastanggap.app.ui.TombolUtama
 import id.fastanggap.app.ui.TombolSekunder
@@ -86,8 +90,8 @@ fun BerandaSiswa(vm: AppViewModel, buka: (Laporan) -> Unit, lapor: () -> Unit, s
     val sesi = vm.sesi ?: return
     val milik = vm.laporan.filter { it.reporterId == sesi.id }
     val lingkup = rememberCoroutineScope()
-    PullToRefreshBox(isRefreshing = vm.menyegarkan, onRefresh = { lingkup.launch { vm.segarkan() } }) {
-        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = RuangBilah)) {
+    SegarkanBox(vm.menyegarkan, { lingkup.launch { vm.segarkan() } }) {
+        LazyColumn(Modifier.fillMaxSize(), contentPadding = ruangDaftar()) {
             item { JudulBesar("Halo, ${sesi.panggilan.ifBlank { sesi.nama.substringBefore(" ") }}", sub = sesi.kelas.ifBlank { "Siswa" }) }
             item { BannerPeringatan(vm.laporan.filter { it.reporterId == sesi.id }) }
             item {
@@ -153,8 +157,8 @@ fun LaporanSaya(vm: AppViewModel, buka: (Laporan) -> Unit) {
     var saring by remember { mutableStateOf<Status?>(null) }
     val milik = vm.laporan.filter { it.reporterId == sesi.id && (saring == null || Status.dari(it.status) == saring) }
     val lingkup = rememberCoroutineScope()
-    PullToRefreshBox(isRefreshing = vm.menyegarkan, onRefresh = { lingkup.launch { vm.segarkan() } }) {
-        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = RuangBilah)) {
+    SegarkanBox(vm.menyegarkan, { lingkup.launch { vm.segarkan() } }) {
+        LazyColumn(Modifier.fillMaxSize(), contentPadding = ruangDaftar()) {
             item { JudulBesar("Laporan saya") }
             item { BannerPeringatan(vm.laporan.filter { it.reporterId == sesi.id }) }
             item { Saringan(saring) { saring = it } }
@@ -193,7 +197,10 @@ fun Saringan(terpilih: Status?, pilih: (Status?) -> Unit) {
 
 @Composable
 fun KartuLaporan(l: Laporan, onClick: () -> Unit, modifier: Modifier = Modifier, ekor: @Composable (() -> Unit)? = null) {
-    Kartu(modifier.fillMaxWidth(), onClick = onClick) {
+    // Kotak kartu dicatat saat diketuk, supaya detailnya bisa tumbuh dari sini.
+    val asal = LocalAsalKartu.current
+    val kotak = remember { KotakKartu() }
+    Kartu(modifier.fillMaxWidth().ukurKotak(kotak), onClick = { asal.kotak = kotak.kotak; onClick() }) {
         Column {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(l.kode, color = Warna.TintaLembut, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.5.sp)

@@ -42,6 +42,8 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -114,6 +116,10 @@ private fun Rangka(vm: AppViewModel) {
     var lapor by remember { mutableStateOf(false) }
     var detail by remember { mutableStateOf<Laporan?>(null) }
     var ai by remember { mutableStateOf(false) }
+    val lingkup = rememberCoroutineScope()
+    val transisi = remember { TransisiDetail(lingkup) }
+    val asalKartu = remember { AsalKartu() }
+    val tutupDetail: (Float) -> Unit = { v -> transisi.tutup(v) { detail = null } }
 
     // Android 13+: minta izin notifikasi sistem setelah masuk (sistem membatasi maksimal 2 kali tolak).
     val konteks = LocalContext.current
@@ -133,6 +139,7 @@ private fun Rangka(vm: AppViewModel) {
         ai = false
         lapor = false
         detail = l
+        transisi.buka(null)
         vm.selesaiBuka()
     }
 
@@ -140,7 +147,7 @@ private fun Rangka(vm: AppViewModel) {
         when {
             ai -> ai = false
             lapor -> lapor = false
-            detail != null -> detail = null
+            detail != null -> tutupDetail(0f)
             else -> tab = 0
         }
     }
@@ -163,13 +170,13 @@ private fun Rangka(vm: AppViewModel) {
     // Siswa yang belum punya nama panggilan (baru daftar) ditanya lewat popup.
     if (!petugas && sesi.panggilan.isBlank()) DialogPanggilan(vm)
 
+    CompositionLocalProvider(LocalAsalKartu provides asalKartu) {
     Box(Modifier.fillMaxSize()) {
         Box(
             Modifier
                 .fillMaxSize()
                 .hazeSource(kaca)
-                .background(Warna.Latar)
-                .statusBarsPadding(),
+                .background(Warna.Latar),
         ) {
             AnimatedContent(
                 targetState = tab,
@@ -179,7 +186,10 @@ private fun Rangka(vm: AppViewModel) {
                 },
                 label = "tab",
             ) { t ->
-                val buka: (Laporan) -> Unit = { detail = it }
+                val buka: (Laporan) -> Unit = {
+                    detail = it
+                    transisi.buka(asalKartu.ambil())
+                }
                 if (petugas) {
                     when (t) {
                         0 -> DaftarTugas(vm, buka)
@@ -196,6 +206,9 @@ private fun Rangka(vm: AppViewModel) {
                 }
             }
         }
+
+        // Daftar digulir ke balik status bar dan memudar lewat blur bertahap.
+        KepalaBuram(kaca, Modifier.align(Alignment.TopCenter))
 
         BilahKaca(
             state = kaca,
@@ -215,19 +228,14 @@ private fun Rangka(vm: AppViewModel) {
             )
         }
 
-        AnimatedVisibility(
-            visible = detail != null,
-            enter = slideInVertically(pegas()) { it } + fadeIn(),
-            exit = slideOutVertically(tween(260)) { it } + fadeOut(),
-        ) {
-            var terakhir by remember { mutableStateOf(detail) }
-            if (detail != null) terakhir = detail
-            terakhir?.let { l ->
+        // Detail tumbuh dari kartu yang diketuk; usap ke bawah untuk mengecilkannya kembali.
+        LembarDetail(transisi, tutup = tutupDetail) {
+            detail?.let { l ->
                 val segar = vm.laporan.firstOrNull { it.id == l.id } ?: l
                 DetailLaporan(
                     vm,
                     segar,
-                    tutup = { detail = null },
+                    tutup = { tutupDetail(0f) },
                     aksi = if (petugas) ({ AksiPetugas(vm, segar) }) else null,
                 )
             }
@@ -248,6 +256,7 @@ private fun Rangka(vm: AppViewModel) {
         ) {
             TanggapAiLayar(vm, tutup = { ai = false })
         }
+    }
     }
 }
 

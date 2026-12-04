@@ -45,7 +45,6 @@ import androidx.compose.material.icons.rounded.TaskAlt
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -69,11 +68,18 @@ import id.fastanggap.app.AppViewModel
 import id.fastanggap.app.data.Laporan
 import id.fastanggap.app.data.Peran
 import id.fastanggap.app.data.Status
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import id.fastanggap.app.ui.AngkaBerhitung
+import id.fastanggap.app.ui.Gerak
+import id.fastanggap.app.ui.PilihanKecepatan
+import id.fastanggap.app.ui.labelKecepatan
 import id.fastanggap.app.ui.awalAnimasi
 import id.fastanggap.app.ui.Isian
 import id.fastanggap.app.ui.JudulBesar
 import id.fastanggap.app.ui.Kartu
+import id.fastanggap.app.ui.SegarkanBox
+import id.fastanggap.app.ui.ruangDaftar
 import id.fastanggap.app.ui.Kosong
 import id.fastanggap.app.ui.TombolSekunder
 import id.fastanggap.app.ui.TombolUtama
@@ -90,8 +96,8 @@ private fun terbuka(l: Laporan) = Status.dari(l.status).let { it == Status.MENUN
 fun DaftarTugas(vm: AppViewModel, buka: (Laporan) -> Unit) {
     val tugas = vm.laporan.filter { terbuka(it) && it.assignedTo == null }
     val lingkup = rememberCoroutineScope()
-    PullToRefreshBox(isRefreshing = vm.menyegarkan, onRefresh = { lingkup.launch { vm.segarkan() } }) {
-        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = RuangBilah)) {
+    SegarkanBox(vm.menyegarkan, { lingkup.launch { vm.segarkan() } }) {
+        LazyColumn(Modifier.fillMaxSize(), contentPadding = ruangDaftar()) {
             item { JudulBesar("Tugas masuk", sub = "Petugas sarana") }
             item { DenyutLangsung(tugas.size) }
             if (vm.sesi?.telepon.isNullOrBlank()) {
@@ -167,8 +173,8 @@ fun TugasSaya(vm: AppViewModel, buka: (Laporan) -> Unit) {
     val aktif = milik.filter { terbuka(it) }
     val tuntas = milik.filterNot { terbuka(it) }
     val lingkup = rememberCoroutineScope()
-    PullToRefreshBox(isRefreshing = vm.menyegarkan, onRefresh = { lingkup.launch { vm.segarkan() } }) {
-        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = RuangBilah)) {
+    SegarkanBox(vm.menyegarkan, { lingkup.launch { vm.segarkan() } }) {
+        LazyColumn(Modifier.fillMaxSize(), contentPadding = ruangDaftar()) {
             item { JudulBesar("Tugasku") }
             if (aktif.isEmpty()) {
                 item { Kosong("Belum ada tugas", "Ambil tugas dari tab Tugas. Yang kamu ambil muncul di sini.", Icons.Rounded.Inbox) }
@@ -307,7 +313,7 @@ fun RingkasanPetugas(vm: AppViewModel) {
         tumbuh.animateTo(1f, tween(1100, easing = FastOutSlowInEasing))
     }
 
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = RuangBilah)) {
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = ruangDaftar()) {
         item { JudulBesar("Ringkasan") }
         item {
             Kartu(Modifier.padding(horizontal = 18.dp, vertical = 8.dp).fillMaxWidth()) {
@@ -379,6 +385,53 @@ fun RingkasanPetugas(vm: AppViewModel) {
     }
 }
 
+/** Saklar animasi dan kecepatannya. Berlaku langsung ke seluruh aplikasi. */
+@Composable
+private fun KartuAnimasi() {
+    val konteks = androidx.compose.ui.platform.LocalContext.current
+    Kartu(Modifier.padding(horizontal = 18.dp, vertical = 8.dp).fillMaxWidth()) {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Animasi", style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        if (Gerak.aktif) "Matikan kalau HP terasa berat." else "Semua perpindahan langsung tanpa animasi.",
+                        color = Warna.TintaLembut, fontSize = 13.sp,
+                    )
+                }
+                Switch(
+                    checked = Gerak.aktif,
+                    onCheckedChange = { Gerak.aturAktif(konteks, it) },
+                    colors = SwitchDefaults.colors(checkedTrackColor = Warna.Merah, checkedThumbColor = Color.White),
+                )
+            }
+            AnimatedVisibility(Gerak.aktif, enter = expandVertically() + fadeIn(), exit = shrinkVertically()) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Kecepatan", fontWeight = FontWeight.Medium, fontSize = 14.sp)
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        PilihanKecepatan.forEach { k ->
+                            val aktif = Gerak.kecepatan == k
+                            Text(
+                                labelKecepatan(k),
+                                color = if (aktif) Color.White else Warna.Tinta,
+                                fontWeight = FontWeight.SemiBold,
+                                fontSize = 13.sp,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(50))
+                                    .background(if (aktif) Warna.Tinta else Warna.Latar)
+                                    .clickable { Gerak.aturKecepatan(konteks, k) }
+                                    .padding(vertical = 9.dp),
+                                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
 /** Akun: dipakai siswa dan petugas. Nomor WA dipakai untuk notifikasi OpenWA. */
 @Composable
 fun AkunLayar(vm: AppViewModel) {
@@ -389,7 +442,7 @@ fun AkunLayar(vm: AppViewModel) {
     var panggilan by remember(sesi.panggilan) { mutableStateOf(sesi.panggilan) }
     var sibukPanggilan by remember { mutableStateOf(false) }
     val tampil = sesi.panggilan.ifBlank { sesi.nama }
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = RuangBilah)) {
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = ruangDaftar()) {
         item { JudulBesar("Akun") }
         item {
             Kartu(Modifier.padding(horizontal = 18.dp, vertical = 8.dp).fillMaxWidth()) {
@@ -473,6 +526,7 @@ fun AkunLayar(vm: AppViewModel) {
                 }
             }
         }
+        item { KartuAnimasi() }
         item {
             // Diagnosa notifikasi: kapan terakhir pemantau mengecek dan apakah berhasil.
             val konteks = androidx.compose.ui.platform.LocalContext.current
